@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup>
+<TargetFramework>net8.0-windows</TargetFramework>
+<OutputType>WinExe</OutputType>
+<UseWindowsForms>true</UseWindowsForms>
+<Nullable>enable</Nullable>
+<ImplicitUsings>enable</ImplicitUsings>
+<AssemblyName>UltimateEasyPatch</AssemblyName>
+<Product>Ultimate Easy Patch</Product>
+<Company>Norphy</Company>
+<Version>0.1.5</Version>
+<DebugType>none</DebugType>
+<ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+<NuGetAudit>false</NuGetAudit>
+<RestoreSources>$(MSBuildThisFileDirectory)</RestoreSources>
+</PropertyGroup>
+</Project>

@@ -1,0 +1,123 @@
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://qconsulting.ca/fo3/ModConfig5.0.xsd">
+  <moduleName>Aetherium Hub - Unified Mod &amp; MCM Framework v3.3.2</moduleName>
+
+  <requiredInstallFiles>
+    <folder source="core" destination="" />
+    <folder source="translations" destination="SKSE\Plugins\AetheriumHub\translations" />
+    <folder source="presets" destination="SKSE\Plugins\AetheriumHub\presets" />
+  </requiredInstallFiles>
+
+  <installSteps order="Explicit">
+    <installStep name="Theme &amp; Language">
+      <optionalFileGroups order="Explicit">
+        <group name="Default Theme Preset" type="SelectExactlyOne">
+          <plugins order="Explicit">
+            <plugin name="Keep existing configuration / migrate legacy INI">
+              <description>Installs no preset INI. Back up your settings before updating. Keep AetheriumHub.ini or UnifiedUIHub.ini available after the update. Existing saved preferences take precedence over installer defaults.</description>
+              <typeDescriptor>
+                <type name="Optional" />
+              </typeDescriptor>
+            </plugin>
+            <plugin name="Dwemer Aetherium">
+              <description>Warm brass and cyan accents on a dark background. Installing a preset supplies a new AetheriumHub.ini.</description>
+              <files>
+                <file source="options\theme_dwemer\SKSE\Plugins\AetheriumHub.ini" destination="SKSE\Plugins\AetheriumHub.ini" priority="1" />
+              </files>
+              <typeDescriptor>
+                <type name="Optional" />
+              </typeDescriptor>
+            </plugin>
+
+            <plugin name="Afterglow Rose-Gold">
+              <description>Soft glassmorphic rose-gold accents with smooth rounded corners.</description>
+              <files>
+                <file source="options\theme_afterglow\SKSE\Plugins\AetheriumHub.ini" destination="SKSE\Plugins\AetheriumHub.ini" priority="1" />
+              </files>
+              <typeDescriptor>
+                <type name="Optional" />
+              </typeDescriptor>
+            </plugin>
+
+            <plugin name="Obsidian Cyan">
+              <description>Sharp high-contrast obsidian slate with crisp cyan highlights.</description>
+              <files>
+                <file source="options\theme_obsidian\SKSE\Plugins\AetheriumHub.ini" destination="SKSE\Plugins\AetheriumHub.ini" priority="1" />
+              </files>
+              <typeDescriptor>
+                <type name="Optional" />
+              </typeDescriptor>
+            </plugin>
+
+            <plugin name="Nordic Frost (Recommended)">
+              <description>Cool glacial blue styling inspired by Skyrim's northern peaks.</description>
+              <files>
+                <file source="options\theme_nordic\SKSE\Plugins\AetheriumHub.ini" destination="SKSE\Plugins\AetheriumHub.ini" priority="1" />
+              </files>
+              <typeDescriptor>
+                <type name="Recommended" />
+              </typeDescriptor>
+            </plugin>
+
+            <plugin name="Vanilla SMF">
+              <description>Preserves SKSE Menu Framework's original unstyled ImGui appearance.</description>
+              <files>
+                <file source="options\theme_vanilla\SKSE\Plugins\AetheriumHub.ini" destination="SKSE\Plugins\AetheriumHub.ini" priority="1" />
+              </files>
+              <typeDescriptor>
+                <type name="Optional" />
+              </typeDescriptor>
+            </plugin>
+          </plugins>
+        </group>
+
+        <group name="Default Language" type="SelectExactlyOne">
+          <plugins order="Explicit">
+            <plugin name="English (Default)">
+              <description>Starts Aetherium Hub in English. You can switch languages live in-game at any time.</description>
+              <files>
+                <file source="options\lang_en\SKSE\Plugins\AetheriumHub\language.txt" destination="SKSE\Plugins\AetheriumHub\language.txt" priority="1" />
+              </files>
+              <typeDescriptor>
+                <type name="Recommended" />
+              </typeDescriptor>
+            </plugin>
+
+            <plugin name="Deutsch (German)">
+              <description>Startet Aetherium Hub auf Deutsch. Sprache laesst sich jederzeit live im Spiel umschalten.</description>
+              <files>
+                <file source="options\lang_de\SKSE\Plugins\AetheriumHub\language.txt" destination="SKSE\Plugins\AetheriumHub\language.txt" priority="1" />
+              </files>
+              <typeDescriptor>
+                <type name="Optional" />
+              </typeDescriptor>
+            </plugin>
+          </plugins>
+        </group>
+
+        <group name="Global SKSE Menu Framework Styling" type="SelectExactlyOne">
+          <plugins order="Explicit">
+            <plugin name="Apply Theme Globally (Recommended)">
+              <description>Automatically styles all SKSE Menu Framework tabs with your selected Aetherium Hub theme for a cohesive modern UI.</description>
+              <files>
+                <file source="options\global_on\SKSE\Plugins\AetheriumHub\global_hook.txt" destination="SKSE\Plugins\AetheriumHub\global_hook.txt" priority="2" />
+              </files>
+              <typeDescriptor>
+                <type name="Recommended" />
+              </typeDescriptor>
+            </plugin>
+
+            <plugin name="Hub-Only Styling">
+              <description>Applies the theme strictly inside Aetherium Hub. You can still toggle global styling inside Theme &amp; Hook at any time.</description>
+              <files>
+                <file source="options\global_off\SKSE\Plugins\AetheriumHub\global_hook.txt" destination="SKSE\Plugins\AetheriumHub\global_hook.txt" priority="2" />
+              </files>
+              <typeDescriptor>
+                <type name="Optional" />
+              </typeDescriptor>
+            </plugin>
+          </plugins>
+        </group>
+      </optionalFileGroups>
+    </installStep>
+  </installSteps>
+</config>

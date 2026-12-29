@@ -1,0 +1,37 @@
+# Local build & staging artifacts
+build/
+out/
+.vs/
+MO2_Ready/
+CHATGPT_V3_MODATHON_PROMPT.md
+
+# Release binaries, staging folders & local scratch media
+release/dist/
+release/stage*/
+release/nexus_v361_media/
+release/media/
+release/previews/
+release/LAUNCH_PROMO_KIT.md
+release/NEXUS_UPLOAD_CHECKLIST.md
+release/REVIEW_V3.md
+release/Capture_Ingame_Screenshots.ps1
+
+# Compiled binaries, symbols, archives & logs
+*.dll
+*.exe
+*.pdb
+*.lib
+*.exp
+*.obj
+*.7z
+*.zip
+*.log
+*.bak
+*.tmp
+*.user
+*.suo
+*.pyc
+__pycache__/
+
+# Keep public repository 100% SFW
+release/presets/ocum_3dcumfx_synergy.aetherium.json

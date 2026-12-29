@@ -1,0 +1,143 @@
+[center][size=6][b][color=#5CE1E6]AETHERIUM HUB[/color][/b][/size]
+[size=4][b][color=#D4A24C]Unified Mod, MCM & 3D RaceMenu Framework — v3.6.1[/color][/b][/size]
+[i]One blazing-fast, zero-dependency control center for every SKSE config, SkyUI MCM menu, hotkey conflict, UI theme, and 3D RaceMenu preset in Skyrim SE & AE (1.5.97 – 1.7.104+).[/i]
+
+[size=2][b]1-Click Vortex & MO2 Install[/b]  •  [b]Native C++20 SKSE64[/b]  •  [b]0 ESP / ESL Slots[/b]  •  [b]KERNEL32.dll Only[/b]  •  [b]376 EN / DE Keys[/b]  •  [b]MIT Open Source[/b]  •  [b]Skyrim Modathon 2026[/b][/size][/center]
+
+[line]
+
+[size=4][b][color=#D4A24C]Why Modded Skyrim Needs Aetherium Hub[/color][/b][/size]
+Large Skyrim Special Edition & Anniversary Edition modlists scatter thousands of settings across incompatible formats: [i]MCM Helper JSON/INI, SKSE INI, JSON, TOML, YAML, and Classic SkyUI MCM scripts[/i].
+[b]Aetherium Hub[/b] replaces guesswork and cluttered menus with [b]one clean, instant, Dwemer-styled control center[/b] — built in pure C++20 with zero plugin slots, zero Papyrus scripts, and zero extra runtimes.
+
+[b]BEFORE Aetherium Hub:[/b]
+[list]
+[*]Settings scattered across 2,500+ loose INI, JSON, TOML, YAML & MCM folders
+[*]Silent hotkey collisions (F1 / F2 / F7 / F11) and forgotten debug logging slowing down gameplay
+[*]Overcrowded SKSE Menu Framework windows & clunky RaceMenu preset sliders with no visual organization
+[*]Risky manual edits with no diff preview, no undo history, and no safe rollback
+[/list]
+
+[b]AFTER Aetherium Hub v3.6.1:[/b]
+[list]
+[*][b]1 unified dashboard[/b] scanning 5,000+ configs in [b]751 ms[/b] (live tested on 2,559+ active mods)
+[*][b]Zero-Friction Autopilot[/b] resolves hotkey conflicts, silences debug flags & applies [code]*.aetherium.json[/code] presets in 1 click
+[*][b]3D-Look RaceMenu Studio[/b] with turntable pedestal, lighting presets, clickable body-zone hotspots, Preset DNA Blender & 10 hair swatches
+[*][b]Global UI Clarity & Density Hook[/b] styles every SKSE Menu Framework tab with [i]Compact / Balanced / Spacious[/i] spacing
+[*][b]Atomic writes + TimeMachine Undo[/b] with Before → After diffs and 1-click snapshot rollback
+[/list]
+
+[line]
+
+[size=4][b][color=#5CE1E6]Core Pillars in v3.6.1[/color][/b][/size]
+[list]
+[*][b]3D-Look RaceMenu Studio (NEW in v3.6):[/b] Interactive studio viewport featuring a glowing [b]turntable pedestal[/b], [b]4 studio lighting presets[/b] ([i]Rim Gold, Nordic Cool, Warm Key, Dramatic[/i]), camera framing pills ([i]Full Body, Bust, Hair, Profile[/i]), and [b]clickable body-zone hotspots[/b] ([i]Hair, Eyes, Face, Body, Overlays[/i]) that filter morphs instantly.
+[*][b]Preset DNA Blender, 10 Hair Swatches & Floating Overlay:[/b] Smoothly blend morphs between any two [code].jslot[/code] presets, scale active categories ([i]+10% / -15%[/i]), reset categories, revert to original snapshot, click any of [b]10 Hair Swatches[/b], or pop out into [b]Floating Overlay Mode[/b] ([b]1380×820[/b]) for an unobstructed live character view.
+[*][b]Unified MCM Helper + Classic MCM + MCM Recorder Bridge:[/b] Edit MCM Helper menus (incl. BSA-packed [code]MCM/Settings/*.ini[/code] fallback under MO2 USVFS), discover Classic SkyUI MCM scripts & MCM Memory profiles, and toggle [code]Data/McmRecorder[/code] profile autorun directly inside the hub.
+[*][b]Global UI Clarity & Density Hook:[/b] Clean up crowded SKSE Menu Framework windows globally with live [i]Compact / Balanced / Spacious[/i] spacing plus [b]5 curated themes[/b]: [b][color=#D4A24C]Dwemer Aetherium[/color][/b], [i]Nordic Frost[/i], [i]Afterglow Rose-Gold[/i], [i]Obsidian Cyan[/i], and [i]Vanilla SMF[/i].
+[*][b]Zero-Friction Autopilot & Hotkey Auto-Resolver:[/b] Automatically detects duplicate hotkeys, debug-log overhead, multi-mod system overlaps, and AE 1.7+ safety issues — ready for 1-click optimization.
+[*][b]Command Palette (Ctrl+K) & TimeMachine Undo:[/b] Instant spotlight search across every mod, setting, theme, and quick action. Every save uses atomic [code]temp + MoveFileExW[/code] writes with up to [b]30 rollback snapshots[/b].
+[*][b]Full EN / DE Localization (376 Keys):[/b] Switch between English and German live in-game with 100% key parity (376/376), or drop any [code]<lang>.json[/code] into [code]translations/[/code] to add your own language.
+[/list]
+
+[line]
+
+[size=4][b][color=#D4A24C]1-Click Installation & Requirements[/color][/b][/size]
+[list=1]
+[*]Skyrim Special Edition / Anniversary Edition ([b]1.5.97 – 1.7.104+[/b], [code]kNoStructUse + kAddressLibraryPostAE[/code])
+[*][b]SKSE64[/b]
+[*][b]SKSE Menu Framework[/b] (3.8+)
+[/list]
+[b]Install:[/b] Click [b]Mod Manager Download[/b] (Vortex or Mod Organizer 2). In-game, press your SKSE Menu Framework hotkey (default [b]F1[/b] / [b]F2[/b]) → [b]Aetherium Hub → Mod Config Hub[/b]. Existing [code]UnifiedUIHub.ini[/code] files migrate automatically.
+
+[line]
+
+[spoiler=Verified 5,000-Mod Performance Benchmarks]
+[list]
+[*][b]2,500-Mod / 26,600-Setting Stress Scan:[/b] [b]370 ms[/b]
+[*][b]5,000-Mod / 53,200-Setting Mega-Pack Scan:[/b] [b]751 ms[/b]
+[*][b]5,000-Mod Hotkey Conflict Matrix (1,400 keys):[/b] [b]10.0 ms[/b]
+[*][b]5,000-Mod Multi-Token Search (53,200 settings):[/b] [b]6.4 ms[/b]
+[*][b]5,000-Mod Command Palette Fuzzy Lookup:[/b] [b]0.85 ms[/b]
+[*][b]5,000-Mod Profile Export:[/b] [b]105 ms[/b]
+[*][b]Build Purity:[/b] [b]0 errors, 0 warnings[/b] · [code]KERNEL32.dll[/code] only · [code]SKSEPlugin_Load[/code] & [code]SKSEPlugin_Version[/code] exports only
+[/list]
+[/spoiler]
+
+[spoiler=For Mod Authors — Drop-In *.aetherium.json Auto-Config API]
+Make your mod 100% plug-and-play by shipping a JSON preset in:
+[code]Data/SKSE/Plugins/AetheriumHub/presets/<your-mod>.aetherium.json[/code]
+[code]{
+  "id": "my-mod-synergy",
+  "name": "My Mod — Balanced Preset",
+  "author": "YourName",
+  "priority": 50,
+  "autoApplyOnStartup": true,
+  "conditions": { "requiresFiles": ["SKSE/Plugins/MyMod.dll"] },
+  "settings": [
+    { "modId": "ini:MyMod.ini", "section": "General", "key": "bEnabled", "value": true }
+  ]
+}[/code]
+Startup presets run once and are recorded in [code]applied_presets.json[/code], so player customizations are never overwritten on subsequent launches.
+[/spoiler]
+
+[spoiler=Full Changelog (v3.6.1 – v3.0.0)]
+[b]v3.6.1[/b]
+[list]
+[*]Hardened Release build to [b]0 errors and 0 warnings[/b] (resolved MSVC C4456 shadowing warnings in [code]AutoConfigurator.cpp[/code]).
+[*]Verified [code]SaveIniOrToml[/code] never injects [code];[/code] comments into [code]MCM/Settings/*.ini[/code] (100% TOML-safe).
+[*]Added automated [code]uiDensity[/code] round-trip test ([i]Compact / Balanced / Spacious[/i]) in [code]tests/theme.cpp[/code].
+[*]Clean version bump to [b]v3.6.1[/b] ([code]0x03060010[/code]) across DLL metadata, UI branding, logs, and test suite.
+[/list]
+[b]v3.6.0[/b]
+[list]
+[*]Added 3D-Look RaceMenu Studio with turntable pedestal, 4 lighting presets, clickable body-zone hotspots, Preset DNA Blender, archetype scaling, category reset, and 10 hair color swatches.
+[*]Added Unified MCM Helper + Classic MCM Script + MCM Recorder Bridge discovery and status counters.
+[*]Expanded EN/DE localization parity to [b]376 keys[/b].
+[/list]
+[b]v3.5.0[/b]
+[list]
+[*]Added Floating Overlay Mode, Global UI Clarity / Density Hook, and Win32 USVFS fallback scanning for BSA-packed MCM Helper settings.
+[/list]
+[b]v3.0.0[/b]
+[list]
+[*]Introduced Dwemer Aetherium theme preset, Ctrl+K Command Palette, hotkey conflict preview, key capture, atomic writes, and TimeMachine rollback snapshots.
+[/list]
+[/spoiler]
+
+[spoiler=Compatibility & FAQ]
+[b]Q: Is it safe to install or uninstall mid-playthrough?[/b]
+A: Yes — [b]0 ESP/ESL slots[/b], [b]0 Papyrus scripts[/b], nothing baked into your save file.
+
+[b]Q: Does it work with Skyrim 1.5.97, 1.6.1170, and 1.7.104+?[/b]
+A: Yes — compiled with [code]kNoStructUse + kAddressLibraryPostAE[/code] and static MSVC [code]/MT[/code] ([code]KERNEL32.dll[/code] only, no external VC++ redistributable required).
+
+[b]Q: Will Autopilot overwrite my personal tweaks on every launch?[/b]
+A: No. Applied startup presets are tracked once and skipped on future launches, and TimeMachine Undo lets you revert any edit in one click.
+
+[b]Q: Does it work with MO2 USVFS and Vortex?[/b]
+A: Yes — both are supported out of the box with true 1-click install, and the scanner includes a Win32 USVFS fallback for virtual [code]MCM/Config[/code] and [code]MCM/Settings[/code] folders.
+
+[b]Q: Can I contribute or translate Aetherium Hub?[/b]
+A: Yes — licensed under the [b]MIT License[/b] (Author: [b]Norphy[/b]). Copy [code]en.json[/code] (376 keys) to [code]<lang>.json[/code] in [code]Data/SKSE/Plugins/AetheriumHub/translations/[/code] and switch languages live in-game.
+[/spoiler]
+
+[line]
+
+[size=4][b][color=#5CE1E6]Bug Reports, Feedback & Feature Requests[/color][/b][/size]
+Found a bug, UI clipping, compatibility quirk, or have an idea for a new feature? Your feedback directly shapes every update!
+[list]
+[*][b]Bugs / Errors:[/b] Open a report in the [b]Bugs[/b] tab on this Nexus page so every issue is tracked and fixed cleanly.
+[*][b]Feature Ideas & Mod Support:[/b] Drop your suggestions, preset requests, or translation offers in the [b]Posts[/b] tab.
+[/list]
+[spoiler=Quick Bug Report Template (Copy & Paste)]
+[code]Aetherium Hub version: 
+Skyrim SE/AE version: (e.g. 1.5.97 / 1.6.1170 / 1.7.104)
+Mod Manager: (MO2 / Vortex)
+SKSE Menu Framework version: 
+Mod / Preset involved (if any): 
+What happened & steps to reproduce: 
+AetheriumHub.log snippet: (from Documents\My Games\Skyrim Special Edition\SKSE\AetheriumHub.log)[/code]
+[/spoiler]
+
+[center][size=2][color=#D4A24C][b]Created by Norphy  •  MIT Open Source  •  Built for Skyrim Modathon 2026[/b][/color][/size][/center]
