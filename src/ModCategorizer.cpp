@@ -946,6 +946,8 @@ namespace hub
 			case 9: return "8";
 			case 10: return "9";
 			case 11: return "0";
+			case 12: return "-";
+			case 13: return "=";
 			case 14: return "Backspace";
 			case 15: return "Tab";
 			case 16: return "Q";
@@ -958,6 +960,8 @@ namespace hub
 			case 23: return "I";
 			case 24: return "O";
 			case 25: return "P";
+			case 26: return "[";
+			case 27: return "]";
 			case 28: return "Enter";
 			case 29: return "LCtrl";
 			case 30: return "A";
@@ -969,7 +973,10 @@ namespace hub
 			case 36: return "J";
 			case 37: return "K";
 			case 38: return "L";
+			case 39: return ";";
+			case 40: return "'";
 			case 42: return "LShift";
+			case 43: return "\\";
 			case 44: return "Z";
 			case 45: return "X";
 			case 46: return "C";
@@ -977,6 +984,9 @@ namespace hub
 			case 48: return "B";
 			case 49: return "N";
 			case 50: return "M";
+			case 51: return ",";
+			case 52: return ".";
+			case 53: return "/";
 			case 54: return "RShift";
 			case 55: return "Num *";
 			case 56: return "LAlt";
@@ -1016,6 +1026,7 @@ namespace hub
 			case 156: return "NumEnter";
 			case 157: return "RCtrl";
 			case 184: return "RAlt";
+			case 197: return "Pause";
 			case 199: return "Home";
 			case 200: return "Up";
 			case 201: return "PgUp";
@@ -1079,12 +1090,28 @@ namespace hub
 			: std::string_view(a_item.iniKey);
 		const std::string_view secName(a_item.section);
 
+		// Reject Bethesda boolean-prefixed INI keys immediately (e.g. bUseHotkey = 1).
+		if (keyName.size() >= 2 && (keyName[0] == 'b' || keyName[0] == 'B') &&
+		    std::isupper(static_cast<unsigned char>(keyName[1]))) {
+			return false;
+		}
+
 		// Reject common false positives immediately.
 		static constexpr std::initializer_list<const char*> kFalsePositives = {
 			"monkey", "keyframe", "keyword", "keyitem", "unlockkey",
 			"hotkeydelay", "keydelay", "keyrepeat", "keydown", "keyup",
 			"keycount", "keyspeed", "keysize", "keythreshold", "holdtime",
-			"holddelay", "doubletap", "cooldown"
+			"holddelay", "doubletap", "cooldown",
+			"enabled", "enable", "disable", "active", "gamepad", "controller",
+			"xbox", "mouse", "wheel", "modifier", "combokey", "combo",
+			"mode", "type", "style", "behavior", "notify", "notification",
+			"sound", "message", "alert", "prompt", "require", "allow",
+			"block", "ignore", "prevent", "flag", "state", "index",
+			"slot", "count", "delay", "time", "duration", "hold",
+			"press", "tap", "repeat", "speed", "rate", "chance",
+			"scale", "size", "alpha", "color", "offset", "pos",
+			"width", "height", "radius", "distance", "min", "max",
+			"limit", "threshold", "version", "debug", "log"
 		};
 		if (ContainsAnySubstrCI(keyName, kFalsePositives)) {
 			return false;
@@ -1123,8 +1150,14 @@ namespace hub
 		const HotkeyIndex& a_index,
 		const std::vector<ModEntry>& a_mods)
 	{
-		constexpr int pool[] = { 65, 66, 67, 68, 87, 88, 210, 199, 201, 207, 209,
-			82, 79, 80, 81, 75, 76, 77, 71, 72, 73, 55, 78, 74 };
+		constexpr int pool[] = {
+			65, 66, 67, 68, 87, 88, 210, 199, 201, 207, 209,
+			82, 79, 80, 81, 75, 76, 77, 71, 72, 73, 55, 78, 74,
+			211, 181, 83, 156, 70, 197,
+			60, 61, 62, 64,
+			26, 27, 39, 40, 43, 51, 52, 53, 12, 13,
+			21, 22, 24, 34
+		};
 		std::unordered_set<int> occupied;
 		std::vector<const HotkeyEntry*> conflicts;
 		for (const auto& entry : a_index.entries) {

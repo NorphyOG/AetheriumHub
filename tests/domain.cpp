@@ -84,18 +84,43 @@ namespace
 		Require(hub::BuildHotkeyIndex(mods, {}).conflictKeyCount == 0, "Unresolved conflict");
 		Require(hub::PlanHotkeyConflictResolution(index, mods).empty(), "Stale index accepted");
 		mods.clear();
-		for (int i = 0; i < 30; ++i) {
+		for (int i = 0; i < 55; ++i) {
 			mods.push_back(MakeBinding(std::to_string(i), 59));
 		}
-		std::unordered_set<int> allowed{ 65, 66, 67, 68, 87, 88, 210, 199, 201, 207, 209,
-			82, 79, 80, 81, 75, 76, 77, 71, 72, 73, 55, 78, 74 };
+		std::unordered_set<int> allowed{
+			65, 66, 67, 68, 87, 88, 210, 199, 201, 207, 209,
+			82, 79, 80, 81, 75, 76, 77, 71, 72, 73, 55, 78, 74,
+			211, 181, 83, 156, 70, 197,
+			60, 61, 62, 64,
+			26, 27, 39, 40, 43, 51, 52, 53, 12, 13,
+			21, 22, 24, 34
+		};
 		const auto partial = hub::PlanHotkeyConflictResolution(hub::BuildHotkeyIndex(mods, {}), mods);
 		for (const auto& step : partial) {
 			Require(std::string_view(hub::DecodeDXScanCode(step.proposedScanCode)) != "Unknown", "Hotkey preview requires a label");
 			Require(allowed.erase(step.proposedScanCode) == 1, "Reserved key or reused key");
 		}
 		Require(allowed.empty(), "Safe key pool incomplete");
-		std::cout << "TestHotkeyAutoResolver passed (4 resolved, 24 safe keys, stale index rejected)\n";
+
+		auto makeKey = [](const char* name, int val) {
+			hub::SettingItem it;
+			it.section = "General";
+			it.key = name;
+			it.iniKey = name;
+			it.type = hub::SettingType::Int;
+			it.intVal = it.origIntVal = val;
+			return it;
+		};
+		Require(!hub::IsHotkeySetting(makeKey("HotkeyEnabled", 1)), "HotkeyEnabled must be rejected");
+		Require(!hub::IsHotkeySetting(makeKey("bUseHotkey", 1)), "bUseHotkey must be rejected");
+		Require(!hub::IsHotkeySetting(makeKey("ComboKey", 1)), "ComboKey must be rejected");
+		Require(!hub::IsHotkeySetting(makeKey("iGamepadWheelBinding", 1)), "iGamepadWheelBinding must be rejected");
+		Require(!hub::IsHotkeySetting(makeKey("iModifierKey", 19)), "iModifierKey must be rejected");
+		Require(hub::IsHotkeySetting(makeKey("iToggleKey", 87)), "iToggleKey must be detected");
+		Require(hub::IsHotkeySetting(makeKey("OCPA KeyCode", 19)), "OCPA KeyCode must be detected");
+		Require(hub::IsHotkeySetting(makeKey("OpenMenuKey", 60)), "OpenMenuKey must be detected");
+
+		std::cout << "TestHotkeyAutoResolver passed (4 resolved, 48 safe keys, false positives rejected, stale index rejected)\n";
 	}
 
 	void TestProfileValidation()

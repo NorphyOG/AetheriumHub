@@ -1461,7 +1461,7 @@ namespace hub
             const auto after = smf::GetCursorPos();
             char summary[128]{};
             std::snprintf(summary,sizeof(summary),LocalFormat("ui.mods_settings","%zu%zu"),g_mods.size(),CountTotalSettingsLocked());
-            DrawLabel({pos.x+24,pos.y+22},mutedText,"A E T H E R I U M     /     3.7.1");
+            DrawLabel({pos.x+24,pos.y+22},mutedText,"A E T H E R I U M     /     3.7.2");
             Title({pos.x+22,pos.y+45},width<600 ? 26.f : 34.f,snow,FitTextToWidth(Tr("scan.title"), heroInnerW).c_str());
             DrawLabel({pos.x+24,pos.y+98},snow,FitTextToWidth(summary, heroInnerW).c_str());
             {
@@ -5054,7 +5054,7 @@ namespace hub
 			HubStyleScope style;
 			if (g_overlay && g_overlay->IsOpen.load()) {
 				smf::Spacing();
-				smf::TextColored(AccentColorVec(1.0f), "Aetherium Hub v3.7.1");
+				smf::TextColored(AccentColorVec(1.0f), "Aetherium Hub v3.7.2");
 				smf::Spacing();
 				if (smf::Button(LocalFormat("ui.close_overlay"))) {
 					g_overlay->IsOpen = false;
@@ -5094,7 +5094,7 @@ namespace hub
 			smf::SetNextWindowSize(ImVec2(1380.0f, 820.0f), ImGuiCond_FirstUseEver);
 
 			bool open = true;
-			const bool visible = smf::Begin("Aetherium Hub v3.7.1", &open, ImGuiWindowFlags_NoCollapse);
+			const bool visible = smf::Begin("Aetherium Hub v3.7.2", &open, ImGuiWindowFlags_NoCollapse);
 			if (!open) g_overlay->IsOpen = false;
 			try {
 				if (visible) DrawAllInOneShell();
