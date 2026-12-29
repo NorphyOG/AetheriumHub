@@ -313,6 +313,7 @@
   "autopilot.search_btn": "Suche (Strg+K)",
   "autopilot.undo_btn": "Rueckgaengig",
   "autopilot.all_good": "Alle Systeme harmonisiert  |  0 Hotkey-Konflikte  |  Spielbereit",
+  "autopilot.review_counts": "%zu Hotkey-Konflikt(e)  |  %zu Diagnose-Hinweis(e) prüfen",
   "autopilot.ready_count": "%zu automatische Optimierung(en) bereit  -  klicke Alles optimieren",
   "autopilot.done": "%zu Einstellung(en) automatisch optimiert (Rueckgaengig moeglich).",
   "autopilot.nothing": "Alles ist bereits optimal eingestellt.",

@@ -313,6 +313,7 @@
   "autopilot.search_btn": "Search (Ctrl+K)",
   "autopilot.undo_btn": "Undo",
   "autopilot.all_good": "All systems harmonized  |  0 hotkey conflicts  |  Ready to play",
+  "autopilot.review_counts": "%zu hotkey conflict(s)  |  %zu diagnostic item(s) to review",
   "autopilot.ready_count": "%zu automatic optimization(s) ready  -  click Optimize Everything",
   "autopilot.done": "Optimized %zu setting(s) automatically (Undo available).",
   "autopilot.nothing": "Everything is already optimal.",

@@ -24,7 +24,7 @@ namespace
 			}
 		};
 		static_assert(hub::kThemePresetCount == 5);
-		static_assert(skse::kPluginVersion == 0x03070000u);
+		static_assert(skse::kPluginVersion == 0x03070010u);
 		require(fs::create_directories(marker.parent_path()), "Theme test fixture creation");
 		hub::ThemeConfig cfg;
 		require(cfg.presetIndex == 2 && std::string_view(hub::ThemePresetName(2)) == "Nordic Frost", "Default preset");

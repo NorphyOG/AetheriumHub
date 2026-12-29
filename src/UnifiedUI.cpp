@@ -1461,7 +1461,7 @@ namespace hub
             const auto after = smf::GetCursorPos();
             char summary[128]{};
             std::snprintf(summary,sizeof(summary),LocalFormat("ui.mods_settings","%zu%zu"),g_mods.size(),CountTotalSettingsLocked());
-            DrawLabel({pos.x+24,pos.y+22},mutedText,"A E T H E R I U M     /     3.7.0");
+            DrawLabel({pos.x+24,pos.y+22},mutedText,"A E T H E R I U M     /     3.7.1");
             Title({pos.x+22,pos.y+45},width<600 ? 26.f : 34.f,snow,FitTextToWidth(Tr("scan.title"), heroInnerW).c_str());
             DrawLabel({pos.x+24,pos.y+98},snow,FitTextToWidth(summary, heroInnerW).c_str());
             {
@@ -1526,11 +1526,25 @@ namespace hub
                     g_cachedPendingAutoCount = plan.size();
                     g_cachedPendingAutoGen = g_scanGen;
                 }
-                if (g_cachedPendingAutoCount == 0) {
-                    TextColoredWrapped(SeverityColor(DiagSeverity::Ok), "%s", Tr("autopilot.all_good"));
-                } else {
+                std::size_t stripOk = 0, stripWarn = 0, stripCrit = 0;
+                CountDiagnosticsLocked(stripOk, stripWarn, stripCrit);
+                const std::size_t hotkeyConflicts = g_hotkeyIndex.conflictKeyCount;
+                const std::size_t diagIssues = stripWarn + stripCrit;
+                if (g_cachedPendingAutoCount > 0) {
                     char strip[192]{};
                     std::snprintf(strip, sizeof(strip), Tr("autopilot.ready_count"), g_cachedPendingAutoCount);
+                    TextColoredWrapped(SeverityColor(DiagSeverity::Warning), "%s", strip);
+                } else if (hotkeyConflicts == 0 && diagIssues == 0) {
+                    TextColoredWrapped(SeverityColor(DiagSeverity::Ok), "%s", Tr("autopilot.all_good"));
+                } else {
+                    const char* fmt = LocalFormat("autopilot.review_counts", "%zu%zu");
+                    if (std::strcmp(fmt, "autopilot.review_counts") == 0) {
+                        fmt = (CurrentLanguage() == "de")
+                            ? "%zu Hotkey-Konflikt(e)  |  %zu Diagnose-Hinweis(e) prüfen"
+                            : "%zu hotkey conflict(s)  |  %zu diagnostic item(s) to review";
+                    }
+                    char strip[256]{};
+                    std::snprintf(strip, sizeof(strip), fmt, hotkeyConflicts, diagIssues);
                     TextColoredWrapped(SeverityColor(DiagSeverity::Warning), "%s", strip);
                 }
             }
@@ -2626,8 +2640,8 @@ namespace hub
 				const char* nextGenLbl = Tr("rm.apply_nextgen");
 				const float btnW = std::min(totalAvailW - 28.0f, std::max(150.0f, CalcButtonWidth(nextGenLbl)));
 				const float btnH = std::max(34.0f, MeasureSize(nextGenLbl, true).y + 10.0f);
-				const bool stackBannerBtn = totalAvailW < 780.0f;
-				const float textMaxW = stackBannerBtn ? std::max(120.0f, totalAvailW - 56.0f) : std::max(120.0f, totalAvailW - btnW - 72.0f);
+				const bool stackBannerBtn = totalAvailW < 1040.0f;
+				const float textMaxW = stackBannerBtn ? std::max(120.0f, totalAvailW - 56.0f) : std::max(120.0f, totalAvailW - btnW - 76.0f);
 
 				char skeeBuf[128]{};
 				if (!g_rmHealth.skeeFound) {
@@ -2639,9 +2653,35 @@ namespace hub
 					std::snprintf(skeeBuf, sizeof(skeeBuf), LocalFormat("rm.skee_pending", "%d"), skeeFixes);
 				}
 
-				const float bannerH = (stackBannerBtn ? (78.0f + btnH) : 74.0f)
-					+ (g_rmHealth.nogginConflict ? 24.0f : 0.0f)
-					+ (g_rmHealthStatusText.empty() ? 0.0f : 22.0f);
+				const std::string titleFit = FitTextToWidth(Tr("rm.title"), textMaxW);
+				const float titleH = std::max(20.0f, MeasureSize(titleFit.c_str(), true).y);
+				const std::string skeeFit = FitTextToWidth(skeeBuf, textMaxW);
+				const float skeeH = std::max(20.0f, MeasureSize(skeeFit.c_str(), true).y);
+
+				std::string nogFit;
+				float nogPillH = 0.0f;
+				if (g_rmHealth.nogginConflict) {
+					nogFit = FitTextToWidth(Tr("rm.noggin_conflict"), std::max(80.0f, textMaxW - 20.0f));
+					nogPillH = std::max(22.0f, MeasureSize(nogFit.c_str(), true).y + 6.0f);
+				}
+
+				std::string stFit;
+				float stH = 0.0f;
+				if (!g_rmHealthStatusText.empty()) {
+					stFit = FitTextToWidth(g_rmHealthStatusText, textMaxW);
+					stH = std::max(18.0f, MeasureSize(stFit.c_str(), true).y);
+				}
+
+				float contentH = 12.0f + titleH + 6.0f + skeeH;
+				if (g_rmHealth.nogginConflict) {
+					contentH += 8.0f + nogPillH;
+				}
+				if (!stFit.empty()) {
+					contentH += 6.0f + stH;
+				}
+				const float bannerH = stackBannerBtn
+					? (contentH + 12.0f + btnH + 12.0f)
+					: std::max(contentH + 12.0f, btnH + 24.0f);
 				const ImVec2 bLocal = smf::GetCursorPos();
 				const ImVec2 bScreen = smf::GetCursorScreenPos();
 				ImDrawList* dl = smf::GetWindowDrawList();
@@ -2657,32 +2697,31 @@ namespace hub
 				smf::DrawListAddRectFilled(dl, bScreen, ImVec2(bScreen.x + 4.0f, bScreen.y + bannerH),
 					smf::ColorU32(bannerAccent), 2.0f);
 
-				DrawVectorIcon(dl, IconId::Shield, ImVec2(bScreen.x + 24.0f, bScreen.y + 24.0f), 18.0f, smf::ColorU32(bannerAccent), 1.6f);
+				DrawVectorIcon(dl, IconId::Shield, ImVec2(bScreen.x + 24.0f, bScreen.y + 12.0f + titleH * 0.5f), 18.0f, smf::ColorU32(bannerAccent), 1.6f);
 				float cy = bScreen.y + 12.0f;
-				const std::string titleFit = FitTextToWidth(Tr("rm.title"), textMaxW);
 				DrawLabel(ImVec2(bScreen.x + 40.0f, cy), snow, titleFit.c_str());
-				cy += std::max(22.0f, MeasureSize(titleFit.c_str(), true).y + 4.0f);
+				cy += titleH + 6.0f;
 
 				const ImVec4 skeeCol = (!g_rmHealth.skeeFound || g_rmHealth.pendingFixes > (g_rmHealth.nogginConflict ? 1 : 0))
 					? warnCol : okCol;
-				const std::string skeeFit = FitTextToWidth(skeeBuf, textMaxW);
 				DrawLabel(ImVec2(bScreen.x + 40.0f, cy), skeeCol, skeeFit.c_str());
-				cy += std::max(22.0f, MeasureSize(skeeFit.c_str(), true).y + 4.0f);
+				cy += skeeH;
 
 				if (g_rmHealth.nogginConflict) {
-					const std::string nogFit = FitTextToWidth(Tr("rm.noggin_conflict"), std::max(80.0f, textMaxW - 20.0f));
-					DrawCenteredPill(dl, ImVec2(bScreen.x + 40.0f, cy + 10.0f), false, cy + 10.0f, nogFit.c_str(), critCol, 0.24f, 0.80f, 8.0f, 3.0f, 40.0f, 8.0f);
-					cy += 26.0f;
+					cy += 8.0f;
+					DrawCenteredPill(dl, ImVec2(bScreen.x + 40.0f, cy + nogPillH * 0.5f), false, cy + nogPillH * 0.5f, nogFit.c_str(), critCol, 0.24f, 0.80f, 8.0f, 3.0f, 40.0f, 8.0f);
+					cy += nogPillH;
 				}
 
-				if (!g_rmHealthStatusText.empty()) {
+				if (!stFit.empty()) {
+					cy += 6.0f;
 					const ImVec4 stCol = g_rmHealthStatusIsError ? critCol : (g_rmHealthStatusIsSuccess ? okCol : mutedText);
-					DrawLabel(ImVec2(bScreen.x + 40.0f, cy), stCol, FitTextToWidth(g_rmHealthStatusText, textMaxW).c_str());
-					cy += 22.0f;
+					DrawLabel(ImVec2(bScreen.x + 40.0f, cy), stCol, stFit.c_str());
+					cy += stH;
 				}
 
 				if (stackBannerBtn) {
-					smf::SetCursorPos(ImVec2(bLocal.x + 14.0f, bLocal.y + bannerH - btnH - 12.0f));
+					smf::SetCursorPos(ImVec2(bLocal.x + 14.0f, bLocal.y + contentH + 12.0f));
 				} else {
 					smf::SetCursorPos(ImVec2(bLocal.x + totalAvailW - btnW - 14.0f, bLocal.y + (bannerH - btnH) * 0.5f));
 				}
@@ -2769,7 +2808,8 @@ namespace hub
 					const int cols = stacked ? ((gridW >= 360.0f) ? 2 : 1) : ((gridW >= 300.0f) ? 2 : 1);
 					const float cardW = (cols == 2) ? (gridW - cardGap) * 0.5f : gridW;
 					const float portraitH = stacked ? std::clamp(cardW * 0.42f, 76.0f, 102.0f) : std::clamp(cardW * 0.78f, 92.0f, 132.0f);
-					const float cardH = portraitH + 48.0f;
+					const float cardLineH = std::max(18.0f, MeasureSize("Ag", true).y);
+					const float cardH = portraitH + 7.0f + cardLineH + 4.0f + cardLineH + 10.0f;
 
 					for (std::size_t k = 0; k < filteredPresetIdx.size(); ++k) {
 						const int idx = filteredPresetIdx[k];
@@ -2823,15 +2863,17 @@ namespace hub
 						// Bottom label strip: hair RGB swatch dot + preset name + active/total count
 						float hr = 0.0f, hg = 0.0f, hb = 0.0f;
 						ExtractHairRgb(preset.hairColor, hr, hg, hb);
-						smf::DrawListAddCircleFilled(dl, ImVec2(cStart.x + 12.0f, cStart.y + portraitH + 14.0f), 4.5f, smf::ColorU32(hr, hg, hb, 1.0f), 12);
-						smf::DrawListAddCircle(dl, ImVec2(cStart.x + 12.0f, cStart.y + portraitH + 14.0f), 4.5f, smf::ColorU32(1.0f, 1.0f, 1.0f, 0.45f), 12, 1.0f);
+						const float cardTitleY = cStart.y + portraitH + 7.0f;
+						const float cardDotY = cardTitleY + cardLineH * 0.5f;
+						smf::DrawListAddCircleFilled(dl, ImVec2(cStart.x + 12.0f, cardDotY), 4.5f, smf::ColorU32(hr, hg, hb, 1.0f), 12);
+						smf::DrawListAddCircle(dl, ImVec2(cStart.x + 12.0f, cardDotY), 4.5f, smf::ColorU32(1.0f, 1.0f, 1.0f, 0.45f), 12, 1.0f);
 
 						const std::string title = FitTextToWidth(preset.name, std::max(36.0f, cardW - 30.0f));
-						DrawLabel(ImVec2(cStart.x + 21.0f, cStart.y + portraitH + 5.0f), isSelected ? ImVec4(0.98f, 0.84f, 0.42f, 1.0f) : snow, title.c_str());
+						DrawLabel(ImVec2(cStart.x + 21.0f, cardTitleY), isSelected ? ImVec4(0.98f, 0.84f, 0.42f, 1.0f) : snow, title.c_str());
 
 						char cntBuf[48]{};
 						std::snprintf(cntBuf, sizeof(cntBuf), "%zu/%zu morphs", preset.activeMorphs, preset.totalMorphs);
-						DrawLabel(ImVec2(cStart.x + 9.0f, cStart.y + portraitH + 26.0f), mutedText, FitTextToWidth(cntBuf, std::max(36.0f, cardW - 18.0f)).c_str());
+						DrawLabel(ImVec2(cStart.x + 9.0f, cardTitleY + cardLineH + 4.0f), mutedText, FitTextToWidth(cntBuf, std::max(36.0f, cardW - 18.0f)).c_str());
 
 						smf::DrawListAddRect(dl, cStart, cEnd, cardBorder, 8.0f, ImDrawFlags_None, isSelected ? 2.0f : 1.0f);
 
@@ -2871,23 +2913,25 @@ namespace hub
 					const ImVec2 hLocal = smf::GetCursorPos();
 					const ImVec2 hScreen = smf::GetCursorScreenPos();
 					ImDrawList* dl = smf::GetWindowDrawList();
-					const float headerH = 66.0f;
-					const float textMaxW = std::max(80.0f, paneAvailW - 76.0f);
+					const float hdrLineH = std::max(19.0f, MeasureSize("Ag", true).y);
+					const float hdrStep = hdrLineH + 3.0f;
+					const float headerH = std::max(72.0f, 8.0f + hdrStep * 2.0f + hdrLineH + 10.0f);
+					const float textMaxW = std::max(80.0f, paneAvailW - 78.0f);
 					smf::DrawListAddRectFilled(dl, hScreen, ImVec2(hScreen.x + paneAvailW, hScreen.y + headerH),
 						smf::ColorU32(0.075f, 0.094f, 0.130f, 0.90f), 8.0f);
 					smf::DrawListAddRect(dl, hScreen, ImVec2(hScreen.x + paneAvailW, hScreen.y + headerH),
 						smf::ColorU32(acc.x, acc.y, acc.z, 0.35f), 8.0f, ImDrawFlags_None, 1.0f);
-					DrawProceduralPortrait(dl, ImVec2(hScreen.x + 6.0f, hScreen.y + 6.0f), ImVec2(hScreen.x + 58.0f, hScreen.y + headerH - 6.0f), preset);
-					DrawLabel(ImVec2(hScreen.x + 68.0f, hScreen.y + 8.0f), snow, FitTextToWidth(preset.name, textMaxW).c_str());
+					DrawProceduralPortrait(dl, ImVec2(hScreen.x + 6.0f, hScreen.y + 6.0f), ImVec2(hScreen.x + 60.0f, hScreen.y + headerH - 6.0f), preset);
+					DrawLabel(ImVec2(hScreen.x + 70.0f, hScreen.y + 8.0f), snow, FitTextToWidth(preset.name, textMaxW).c_str());
 					char metaLine[192]{};
 					std::snprintf(metaLine, sizeof(metaLine), "%s  |  %s  |  Head: %s",
 						preset.bodyType.c_str(), preset.hairTypeLabel.c_str(), ShortHeadTextureLabel(preset.headTexture).c_str());
-					DrawLabel(ImVec2(hScreen.x + 68.0f, hScreen.y + 27.0f), acc, FitTextToWidth(metaLine, textMaxW).c_str());
+					DrawLabel(ImVec2(hScreen.x + 70.0f, hScreen.y + 8.0f + hdrStep), acc, FitTextToWidth(metaLine, textMaxW).c_str());
 					char countLine[160]{};
 					std::snprintf(countLine, sizeof(countLine),
 						de ? "Aktiv: %zu/%zu  |  Keys: %zu  |  #%06X" : "Active: %zu/%zu  |  Keys: %zu  |  #%06X",
 						preset.activeMorphs, preset.totalMorphs, preset.totalKeyEntries, preset.hairColor & 0x00FFFFFFu);
-					DrawLabel(ImVec2(hScreen.x + 68.0f, hScreen.y + 44.0f), mutedText, FitTextToWidth(countLine, textMaxW).c_str());
+					DrawLabel(ImVec2(hScreen.x + 70.0f, hScreen.y + 8.0f + hdrStep * 2.0f), mutedText, FitTextToWidth(countLine, textMaxW).c_str());
 					smf::SetCursorPos(ImVec2(hLocal.x, hLocal.y + headerH + 6.0f));
 				}
 
@@ -2928,22 +2972,37 @@ namespace hub
 					}
 					smf::SetCursorPos(ImVec2(vpLocal.x, vpLocal.y + vpH + 6.0f));
 
-					// Turntable Yaw + Lighting Preset
-					const bool pairCtrls = (paneAvailW >= 340.0f);
-					if (auto fn = smf::GetAPI().igSetNextItemWidth) {
-						fn(pairCtrls ? paneAvailW * 0.40f : paneAvailW);
-					}
-					smf::SliderFloat(Tr("rm.yaw"), &g_rmYaw, -180.0f, 180.0f, "%.0f°");
-					if (pairCtrls) smf::SameLine(0.0f, 8.0f);
+					// Turntable Yaw + Lighting Preset (exact width budget so right label never clips)
+					const ImGuiStyle* ctrlSt = smf::GetStyle();
+					const float innerX = ctrlSt ? ctrlSt->ItemInnerSpacing.x : 4.0f;
+					const char* yawLbl = Tr("rm.yaw");
+					const char* lightLbl = Tr("rm.lighting");
+					const float yawLblW = MeasureLabel(yawLbl) + innerX + 4.0f;
+					const float lightLblW = MeasureLabel(lightLbl) + innerX + 4.0f;
+					const float minYawSliderW = 72.0f;
+					const float minLightComboW = 112.0f;
+					const bool pairCtrls = (paneAvailW >= (minYawSliderW + yawLblW + 8.0f + minLightComboW + 4.0f));
 					const std::string lightItems =
 						std::string(Tr("rm.light.gold")) + '\0' +
 						Tr("rm.light.cool") + '\0' +
 						Tr("rm.light.warm") + '\0' +
 						Tr("rm.light.dramatic") + '\0';
-					if (auto fn = smf::GetAPI().igSetNextItemWidth) {
-						fn(pairCtrls ? std::max(100.0f, paneAvailW * 0.34f) : paneAvailW);
+					if (pairCtrls) {
+						const float remainW = paneAvailW - yawLblW - 8.0f - 2.0f;
+						const float comboW = std::clamp(remainW * 0.50f, minLightComboW, std::max(minLightComboW, remainW - minYawSliderW));
+						const float yawW = std::max(minYawSliderW, remainW - comboW);
+						if (auto fn = smf::GetAPI().igSetNextItemWidth) fn(yawW);
+						smf::SliderFloat(yawLbl, &g_rmYaw, -180.0f, 180.0f, "%.0f°");
+						smf::SameLine(0.0f, 8.0f);
+						if (auto fn = smf::GetAPI().igSetNextItemWidth) fn(comboW);
+						smf::Combo("##rm_lighting", &g_rmLighting, lightItems.c_str());
+						if (smf::IsItemHovered()) smf::SetTooltip("%s", lightLbl);
+					} else {
+						if (auto fn = smf::GetAPI().igSetNextItemWidth) fn(std::max(80.0f, paneAvailW - yawLblW));
+						smf::SliderFloat(yawLbl, &g_rmYaw, -180.0f, 180.0f, "%.0f°");
+						if (auto fn = smf::GetAPI().igSetNextItemWidth) fn(std::max(100.0f, paneAvailW - lightLblW));
+						smf::Combo(lightLbl, &g_rmLighting, lightItems.c_str());
 					}
-					smf::Combo(Tr("rm.lighting"), &g_rmLighting, lightItems.c_str());
 
 					// Camera Framing Pills
 					WrapRow camRow(6.0f);
@@ -4995,7 +5054,7 @@ namespace hub
 			HubStyleScope style;
 			if (g_overlay && g_overlay->IsOpen.load()) {
 				smf::Spacing();
-				smf::TextColored(AccentColorVec(1.0f), "Aetherium Hub v3.7.0");
+				smf::TextColored(AccentColorVec(1.0f), "Aetherium Hub v3.7.1");
 				smf::Spacing();
 				if (smf::Button(LocalFormat("ui.close_overlay"))) {
 					g_overlay->IsOpen = false;
@@ -5035,7 +5094,7 @@ namespace hub
 			smf::SetNextWindowSize(ImVec2(1380.0f, 820.0f), ImGuiCond_FirstUseEver);
 
 			bool open = true;
-			const bool visible = smf::Begin("Aetherium Hub v3.7.0", &open, ImGuiWindowFlags_NoCollapse);
+			const bool visible = smf::Begin("Aetherium Hub v3.7.1", &open, ImGuiWindowFlags_NoCollapse);
 			if (!open) g_overlay->IsOpen = false;
 			try {
 				if (visible) DrawAllInOneShell();
