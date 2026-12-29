@@ -3,6 +3,7 @@
 **Unified C++20 SKSE64 control center for Skyrim SE & AE (`1.5.97 – 1.7.104+`)** — manage every SKSE config (`INI / JSON / TOML / YAML`), **MCM Helper** menu, **Classic SkyUI MCM** script, hotkey conflict, global UI theme, and **3D-Look RaceMenu Studio** preset from one blazing-fast hub.
 
 [![Download on Nexus Mods](https://img.shields.io/badge/Nexus%20Mods-Download%20v3.6.1-da8e35?style=for-the-badge)](https://www.nexusmods.com/skyrimspecialedition/mods/206039)
+[![Build & Verify](https://github.com/NorphyOG/AetheriumHub/actions/workflows/ci.yml/badge.svg)](https://github.com/NorphyOG/AetheriumHub/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-5CE1E6?style=for-the-badge)](LICENSE)
 [![Event: Skyrim Modathon 2026](https://img.shields.io/badge/Skyrim%20Modathon-2026-D4A24C?style=for-the-badge)](https://www.nexusmods.com/featured/skyrim-modathon)
 

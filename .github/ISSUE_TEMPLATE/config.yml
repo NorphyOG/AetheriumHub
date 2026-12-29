@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Nexus Mods Page (1-Click Download, Bugs & Posts)
+    url: https://www.nexusmods.com/skyrimspecialedition/mods/206039
+    about: Download Aetherium Hub via Vortex/MO2 or report mod-page issues on Nexus Mods.
+  - name: GitHub Discussions
+    url: https://github.com/NorphyOG/AetheriumHub/discussions
+    about: Ask questions, share *.aetherium.json presets, and discuss Skyrim Modathon 2026 ideas.

@@ -1,0 +1,32 @@
+name: Feature / Preset / Translation Request
+description: Suggest a new feature, mod-author *.aetherium.json preset, or language pack.
+title: "[Feature]: "
+labels: [ "enhancement" ]
+body:
+  - type: dropdown
+    id: category
+    attributes:
+      label: Request Type
+      options:
+        - "New Feature / UI Improvement"
+        - "Mod-Author *.aetherium.json Preset"
+        - "New Translation / Localization Pack"
+        - "Compatibility / Integration"
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Describe the feature, target mod/setting, or language you'd like to see supported.
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional Context
+      description: Links, example INI/JSON snippets, or screenshots (optional).
+    validations:
+      required: false

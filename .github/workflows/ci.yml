@@ -1,0 +1,59 @@
+name: Build & Verify
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ "v*" ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    name: MSVC x64 Release Build & Tests
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure MSVC Developer Environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure CMake
+        run: cmake -B build -A x64
+
+      - name: Build Release
+        run: cmake --build build --config Release
+
+      - name: Run Test Suite
+        run: .\build\Release\AetheriumHub_Tests.exe
+
+      - name: Verify DLL Exports & Runtime Dependencies
+        shell: pwsh
+        run: |
+          $dll = "build\Release\AetheriumHub.dll"
+          if (-not (Test-Path -LiteralPath $dll)) { throw "Missing $dll" }
+
+          $exports = dumpbin /EXPORTS $dll | Out-String
+          Write-Output $exports
+          if ($exports -notmatch "SKSEPlugin_Load") { throw "Missing export: SKSEPlugin_Load" }
+          if ($exports -notmatch "SKSEPlugin_Version") { throw "Missing export: SKSEPlugin_Version" }
+
+          $deps = dumpbin /DEPENDENTS $dll | Out-String
+          Write-Output $deps
+          $dllDeps = [regex]::Matches($deps, "(?mi)^\s+([A-Za-z0-9._-]+\.dll)\s*$") | ForEach-Object { $_.Groups[1].Value.ToUpperInvariant() }
+          Write-Output "Detected DLL dependencies: $($dllDeps -join ', ')"
+          $unexpected = $dllDeps | Where-Object { $_ -ne "KERNEL32.DLL" }
+          if ($unexpected) {
+            throw "Unexpected runtime DLL dependencies: $($unexpected -join ', ')"
+          }
+
+      - name: Upload Release DLL Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AetheriumHub-Release-x64
+          path: build/Release/AetheriumHub.dll
+          if-no-files-found: error

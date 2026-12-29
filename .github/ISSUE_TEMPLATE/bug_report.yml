@@ -1,0 +1,60 @@
+name: Bug Report
+description: Report a bug, crash, UI clipping issue, or compatibility quirk in Aetherium Hub.
+title: "[Bug]: "
+labels: [ "bug" ]
+body:
+  - type: input
+    id: hub_version
+    attributes:
+      label: Aetherium Hub Version
+      placeholder: "e.g. 3.6.1 or 3.7.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: skyrim_version
+    attributes:
+      label: Skyrim SE / AE Version
+      options:
+        - "1.5.97 (SE)"
+        - "1.6.1170 (AE)"
+        - "1.7.104+ (AE)"
+        - "Other / VR"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: mod_manager
+    attributes:
+      label: Mod Manager
+      options:
+        - "Mod Organizer 2 (MO2)"
+        - "Vortex"
+        - "Manual"
+    validations:
+      required: true
+
+  - type: input
+    id: smf_version
+    attributes:
+      label: SKSE Menu Framework Version
+      placeholder: "e.g. 3.14.0.0"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened & steps to reproduce
+      description: Describe what went wrong, which tab/mod/preset was involved, and how to reproduce it.
+    validations:
+      required: true
+
+  - type: textarea
+    id: log_snippet
+    attributes:
+      label: AetheriumHub.log snippet
+      description: Paste relevant lines from `Documents\My Games\Skyrim Special Edition\SKSE\AetheriumHub.log`.
+      render: text
+    validations:
+      required: false
