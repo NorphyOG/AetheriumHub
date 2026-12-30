@@ -1,4 +1,5 @@
 #include "RaceMenuStudio.h"
+#include "RaceMenuHook.h"
 #include "AtomicWrite.h"
 #include "TimeMachine.h"
 
@@ -158,7 +159,7 @@ void TestRaceMenuStudio()
 		Require(!real.headParts.empty(), "Real KV-UBE Ari parsed headParts");
 	}
 
-	// 5. AnalyzeRaceMenuSetup & ApplyNextGenRaceMenuPreset (incl. NOGGIN.ini conflict)
+	// 5. AnalyzeRaceMenuSetup & ApplyNextGenRaceMenuPreset (incl. all 4 NOGGIN.ini head-bug keys + bFaceGuard)
 	Require(hub::WriteFileAtomic(pluginsDir / "skee64.ini",
 		"[Display]\n"
 		"uTintMaskResolution = 512\n"
@@ -169,18 +170,114 @@ void TestRaceMenuStudio()
 		"[General]\n"
 		"bEnableCameraControl = 0\n"), "Write suboptimal skee64.ini");
 	Require(hub::WriteFileAtomic(pluginsDir / "NOGGIN.ini",
+		"; Preserve this comment\n"
 		"[General]\n"
-		"bEnabled = 1\n"), "Write conflicting NOGGIN.ini");
+		"bEnabled = 1 ; disable me\n"
+		"bRestoreOnLoad = 1\n"
+		"bKeepHeadHiddenInMenus = 0\n"
+		"bLockTweenMenuCamera = 1\n"
+		"bFaceGuard = 1\n"), "Write conflicting NOGGIN.ini");
 
 	const auto reportBefore = hub::AnalyzeRaceMenuSetup(dataDir);
 	Require(reportBefore.skeeFound && reportBefore.nogginConflict, "Detected skee64.ini & NOGGIN conflict");
-	Require(reportBefore.pendingFixes == 6, "Expected 5 skee64 fixes + 1 NOGGIN conflict");
+	Require(reportBefore.pendingFixes == 8, "Expected 5 skee64 fixes + 3 non-zero NOGGIN conflicts");
+
+	auto findHealthItem = [](const hub::RaceMenuHealthReport& r, const char* key) -> const hub::RaceMenuHealthItem* {
+		for (const auto& item : r.items) {
+			if (item.key == key) {
+				return &item;
+			}
+		}
+		return nullptr;
+	};
+	const auto* nEnabled = findHealthItem(reportBefore, "NOGGIN:bEnabled");
+	const auto* nRestore = findHealthItem(reportBefore, "NOGGIN:bRestoreOnLoad");
+	const auto* nKeep = findHealthItem(reportBefore, "NOGGIN:bKeepHeadHiddenInMenus");
+	const auto* nLock = findHealthItem(reportBefore, "NOGGIN:bLockTweenMenuCamera");
+	Require(nEnabled && !nEnabled->ok && nEnabled->current == "1", "Reported NOGGIN:bEnabled as conflict");
+	Require(nRestore && !nRestore->ok && nRestore->current == "1", "Reported NOGGIN:bRestoreOnLoad as conflict");
+	Require(nKeep && nKeep->ok && nKeep->current == "0", "Reported NOGGIN:bKeepHeadHiddenInMenus as ok");
+	Require(nLock && !nLock->ok && nLock->current == "1", "Reported NOGGIN:bLockTweenMenuCamera as conflict");
 
 	std::string summary;
 	Require(hub::ApplyNextGenRaceMenuPreset(dataDir, summary) && !summary.empty(), "ApplyNextGenRaceMenuPreset succeeds");
 
+	const std::string nogginAfterRaw = ReadAll(pluginsDir / "NOGGIN.ini");
+	Require(nogginAfterRaw.find("; Preserve this comment") != std::string::npos, "NOGGIN comment preserved");
+	Require(nogginAfterRaw.find("bEnabled = 0 ; disable me") != std::string::npos, "NOGGIN inline comment preserved");
+	Require(nogginAfterRaw.find("bFaceGuard = 1") != std::string::npos, "NOGGIN bFaceGuard kept at 1");
+
 	const auto reportAfter = hub::AnalyzeRaceMenuSetup(dataDir);
 	Require(!reportAfter.nogginConflict && reportAfter.pendingFixes == 0, "Zero pending fixes after NextGen preset");
+	for (const char* k : {"NOGGIN:bEnabled", "NOGGIN:bRestoreOnLoad", "NOGGIN:bKeepHeadHiddenInMenus", "NOGGIN:bLockTweenMenuCamera"}) {
+		const auto* it = findHealthItem(reportAfter, k);
+		Require(it != nullptr && it->ok && it->current == "0", "All 4 NOGGIN keys reported ok=true after fix");
+	}
+
+	// 5b. ComputeViewportMetrics & ClassifyHeadParts (v3.8.0)
+	const hub::RaceMenuPreset telemetryPreset = hub::ParsePresetJson(
+		R"({
+  "actor" : { "hairColor" : 0, "headTexture" : "UBE_AllRace.esp|011D49", "weight" : 75 },
+  "bodyMorphs" : [
+    { "name" : "ShoulderWidth", "keys" : [ { "key" : "RM", "value" : 0.8 } ] },
+    { "name" : "WaistSize", "keys" : [ { "key" : "RM", "value" : -0.6 } ] },
+    { "name" : "HipWidth", "keys" : [ { "key" : "RM", "value" : 0.9 } ] },
+    { "name" : "JawWidth", "keys" : [ { "key" : "RM", "value" : 0.5 } ] },
+    { "name" : "HairVolume", "keys" : [ { "key" : "RM", "value" : 0.6 } ] },
+    { "name" : "NoseBridge", "keys" : [ { "key" : "RM", "value" : 0.0 } ] },
+    { "name" : "EyeSize", "keys" : [ { "key" : "RM", "value" : 0.25 } ] },
+    { "name" : "BlushStrength", "keys" : [ { "key" : "RM", "value" : 0.4 } ] }
+  ],
+  "headParts" : [
+    "Tullius Hair 3 SMP.esp|338A5B",
+    "0x0012AB_FemaleHeadNord",
+    "000456_FemaleEyesHuman",
+    "12345 - FemaleBrows_02",
+    "FemaleMouthHumanoidDefault",
+    "CustomHorns_01"
+  ]
+})",
+		presetsDir / "telemetry.jslot");
+
+	const auto metrics = hub::ComputeViewportMetrics(telemetryPreset);
+	Require(metrics.shoulderScale > 1.0f && metrics.shoulderScale <= 1.35f, "shoulderScale increased by morph+weight");
+	Require(metrics.waistScale < 1.0f && metrics.waistScale >= 0.75f, "waistScale decreased by negative morph");
+	Require(metrics.hipScale > 1.0f && metrics.hipScale <= 1.35f, "hipScale increased by morph+weight");
+	Require(metrics.headScale > 1.0f && metrics.headScale <= 1.35f, "headScale increased by JawWidth morph");
+	Require(metrics.hairVolume > 1.0f && metrics.hairVolume <= 1.35f, "hairVolume increased by HairVolume+SMP");
+	Require(metrics.primaryHairName == "Tullius Hair 3 SMP", "primaryHairName cleaned cleanly");
+	Require(metrics.activeByCategory[static_cast<std::size_t>(hub::MorphCategory::Body)] == 3, "activeByCategory[Body] == 3");
+	Require(metrics.activeByCategory[static_cast<std::size_t>(hub::MorphCategory::Face)] == 1, "activeByCategory[Face] == 1 (inactive NoseBridge excluded)");
+	Require(metrics.activeByCategory[static_cast<std::size_t>(hub::MorphCategory::HairSMP)] == 1, "activeByCategory[HairSMP] == 1");
+	Require(metrics.activeByCategory[static_cast<std::size_t>(hub::MorphCategory::EyesBrows)] == 1, "activeByCategory[EyesBrows] == 1");
+	Require(metrics.activeByCategory[static_cast<std::size_t>(hub::MorphCategory::MakeupOverlays)] == 1, "activeByCategory[MakeupOverlays] == 1");
+	Require(metrics.activeByCategory[static_cast<std::size_t>(hub::MorphCategory::Other)] == 0, "activeByCategory[Other] == 0");
+
+	// Clamp verification
+	const hub::RaceMenuPreset clampPreset = hub::ParsePresetJson(
+		R"({
+  "actor" : { "weight" : 100 },
+  "bodyMorphs" : [
+    { "name" : "ShoulderWidth", "keys" : [ { "key" : "RM", "value" : 10.0 } ] },
+    { "name" : "Waist", "keys" : [ { "key" : "RM", "value" : -10.0 } ] }
+  ],
+  "headParts" : []
+})",
+		presetsDir / "clamp.jslot");
+	const auto clampMetrics = hub::ComputeViewportMetrics(clampPreset);
+	Require(std::fabs(clampMetrics.shoulderScale - 1.35f) < 1e-5f, "shoulderScale clamped at 1.35f");
+	Require(std::fabs(clampMetrics.waistScale - 0.75f) < 1e-5f, "waistScale clamped at 0.75f");
+	Require(clampMetrics.primaryHairName.empty(), "primaryHairName empty when no hair headPart");
+
+	// ClassifyHeadParts checks across all 6 kinds + isSmp + displayName cleanup
+	const auto parts = hub::ClassifyHeadParts(telemetryPreset);
+	Require(parts.size() == 6, "ClassifyHeadParts returned all 6 entries");
+	Require(parts[0].kind == "Hair" && parts[0].isSmp && parts[0].displayName == "Tullius Hair 3 SMP" && parts[0].rawName == "Tullius Hair 3 SMP.esp|338A5B", "Classified Hair + SMP");
+	Require(parts[1].kind == "Head" && !parts[1].isSmp && parts[1].displayName == "FemaleHeadNord", "Classified Head + stripped 0x prefix");
+	Require(parts[2].kind == "Eyes" && !parts[2].isSmp && parts[2].displayName == "FemaleEyesHuman", "Classified Eyes + stripped numeric prefix");
+	Require(parts[3].kind == "Brows" && !parts[3].isSmp && parts[3].displayName == "FemaleBrows 02", "Classified Brows + stripped prefix & underscore");
+	Require(parts[4].kind == "Mouth" && !parts[4].isSmp && parts[4].displayName == "FemaleMouthHumanoidDefault", "Classified Mouth");
+	Require(parts[5].kind == "Other" && !parts[5].isSmp && parts[5].displayName == "CustomHorns 01", "Classified Other");
 
 	// 6. Next-Gen Character Editor ops (v3.6.0): BlendPresets, ApplyArchetypeScale, ResetCategoryMorphs, SetHairColorRgb
 	hub::RaceMenuPreset target = hub::ParsePresetJson(
@@ -206,6 +303,69 @@ void TestRaceMenuStudio()
 	const auto missing = hub::ScanRaceMenuPresets(root / "NonExistentData");
 	Require(missing.empty(), "Missing CharGen/Presets directory returns empty vector safely");
 
+	// 7. Address Library v2 (1.6.x) & v5 (1.7.x) parser tests for RaceMenuHook
+	{
+		// Synthetic Format 5 buffer (1.7.104.0 layout: 100-byte header, 1-based uint32 array at offset 96 + id*4)
+		std::vector<std::uint8_t> f5(100 + 8 * 4, 0);
+		const std::int32_t fmt5 = 5;
+		const std::uint64_t ptrSz = 8;
+		const std::uint64_t cnt5 = 8;
+		std::memcpy(f5.data(), &fmt5, 4);
+		std::memcpy(f5.data() + 84, &ptrSz, 8);
+		std::memcpy(f5.data() + 92, &cnt5, 8);
+		auto setF5 = [&](std::size_t id, std::uint32_t rva) {
+			std::memcpy(f5.data() + 96 + id * 4, &rva, 4);
+		};
+		setF5(2, 0x219E5C0u);
+		setF5(5, 0xEB0F90u);
+		setF5(7, 0x1169530u);
+		hub::RaceMenuHookAddresses out5{};
+		Require(hub::ParseAddressLibraryBuffer(f5.data(), f5.size(), 2, 5, 7, out5), "Format 5 parse succeeds");
+		Require(out5.uiSingletonRva == 0x219E5C0u && out5.bsFixedStringCtorRva == 0xEB0F90u && out5.uiIsMenuOpenRva == 0x1169530u,
+		        "Format 5 resolved exact RVAs");
+		Require(!hub::ParseAddressLibraryBuffer(f5.data(), 48, 2, 5, 7, out5), "Truncated Format 5 rejected");
+		Require(!hub::ParseAddressLibraryBuffer(f5.data(), f5.size(), 2, 5, 99, out5), "Out-of-bounds Format 5 ID rejected");
+
+		// Synthetic Format 2 buffer (1.6.1170.0 delta-encoded layout)
+		std::vector<std::uint8_t> f2;
+		auto pushBytes = [&](const void* ptr, std::size_t n) {
+			const auto* b = static_cast<const std::uint8_t*>(ptr);
+			f2.insert(f2.end(), b, b + n);
+		};
+		const std::int32_t hdr2[5] = {2, 1, 6, 1170, 0};
+		pushBytes(hdr2, sizeof(hdr2));
+		const char* modName = "SkyrimSE.exe";
+		const std::int32_t nameLen = 12;
+		pushBytes(&nameLen, 4);
+		pushBytes(modName, 12);
+		const std::int32_t ptr2 = 8;
+		const std::int32_t cnt2 = 3;
+		pushBytes(&ptr2, 4);
+		pushBytes(&cnt2, 4);
+		// Entry 1: id=100 (low=7 u32), off=0x100000 (high=7 u32)
+		const std::uint8_t t1 = 0x77;
+		const std::uint32_t id1 = 100, off1 = 0x100000;
+		pushBytes(&t1, 1); pushBytes(&id1, 4); pushBytes(&off1, 4);
+		// Entry 2: id=101 (low=1 +1), off=0x100010 (high=2 +16)
+		const std::uint8_t t2 = 0x21, d2 = 16;
+		pushBytes(&t2, 1); pushBytes(&d2, 1);
+		// Entry 3: id=200 (low=2 +99), off=0x200000 (high=7 u32)
+		const std::uint8_t t3 = 0x72, d3 = 99;
+		const std::uint32_t off3 = 0x200000;
+		pushBytes(&t3, 1); pushBytes(&d3, 1); pushBytes(&off3, 4);
+
+		hub::RaceMenuHookAddresses out2{};
+		Require(hub::ParseAddressLibraryBuffer(f2.data(), f2.size(), 100, 101, 200, out2), "Format 2 parse succeeds");
+		Require(out2.uiSingletonRva == 0x100000u && out2.bsFixedStringCtorRva == 0x100010u && out2.uiIsMenuOpenRva == 0x200000u,
+		        "Format 2 resolved exact RVAs");
+
+		// Unknown format returns false
+		std::vector<std::uint8_t> bad(32, 0);
+		const std::int32_t fmt99 = 99;
+		std::memcpy(bad.data(), &fmt99, 4);
+		Require(!hub::ParseAddressLibraryBuffer(bad.data(), bad.size(), 1, 2, 3, out2), "Unknown AL format rejected");
+	}
+
 	fs::remove_all(root, ec);
-	std::cout << "[PASS] TestRaceMenuStudio (categories, parse, badges, filter, round-trip save, health & NOGGIN fix, v3.6.0 blender/scale/reset/rgb)\n";
+	std::cout << "[PASS] TestRaceMenuStudio (categories, parse, badges, filter, round-trip save, health & NOGGIN fix, v3.6.0 blender/scale/reset/rgb, v3.9.0 AL v2/v5 parser)\n";
 }

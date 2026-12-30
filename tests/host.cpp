@@ -42,7 +42,7 @@ void TestHost(const std::filesystem::path& fixture)
     HMODULE dll = LoadLibraryExW(file.c_str(), nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
     Require(dll != nullptr, "Load release DLL");
     const auto* metadata = std::bit_cast<const skse::SKSEPluginVersionData*>(GetProcAddress(dll, "SKSEPlugin_Version"));
-    Require(metadata && metadata->pluginVersion == 0x03070030 && std::strcmp(metadata->author, "Norphy") == 0, "Verify Norphy release metadata");
+    Require(metadata && metadata->pluginVersion == 0x03090000 && std::strcmp(metadata->author, "Norphy") == 0, "Verify Norphy release metadata");
     using Load = bool (*)(const skse::SKSELoadInterface*);
     auto load = std::bit_cast<Load>(GetProcAddress(dll, "SKSEPlugin_Load"));
     Require(load && !load(nullptr), "Reject null SKSE host");

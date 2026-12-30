@@ -1,5 +1,6 @@
 #include "AutoConfigurator.h"
 #include "RaceMenuStudio.h"
+#include "RaceMenuHook.h"
 #include "DialogSummary.h"
 #include "ScanDelta.h"
 #include "MenuCatalog.h"
@@ -39,7 +40,6 @@ namespace hub
 		{
 			Dashboard = 0,
 			ModHub = 1,
-			RaceMenu = 8,
 			GlobalSearch = 2,
 			Hotkeys = 6,
 			QuickActions = 3,
@@ -74,6 +74,8 @@ namespace hub
 		std::uint64_t g_scanGen = 0;
 		bool g_uiRegistered = false;
 		smf::WindowInterface* g_overlay = nullptr;
+		smf::WindowInterface* g_raceMenuHookWindow = nullptr;
+		bool g_rmClassicPeek = false;
 
 		NavPage g_activePage = NavPage::Dashboard;
 		int g_domainFilter = -1;
@@ -185,12 +187,8 @@ namespace hub
 		int g_rmCategoryFilter = -1;
 		bool g_rmActiveOnly = true;
 		std::size_t g_rmVisibleLimit = 200;
-		float g_rmYaw = 0.0f;         // -180..180 deg turntable
-		int g_rmLighting = 0;         // 0=RimGold, 1=NordicCool, 2=WarmKey, 3=Dramatic
-		int g_rmCamera = 0;           // 0=Full, 1=Bust, 2=Hair, 3=Profile
 		int g_rmBlendIdx = 0;         // 2nd preset index for DNA blending
 		float g_rmBlendAlpha = 0.35f; // 0..1 blend ratio
-		bool g_rmDockMode = false;    // Compact floating overlay mode
 		RaceMenuHealthReport g_rmHealth;
 		std::string g_rmStatusText;
 		bool g_rmStatusIsError = false;
@@ -198,6 +196,7 @@ namespace hub
 		std::string g_rmHealthStatusText;
 		bool g_rmHealthStatusIsError = false;
 		bool g_rmHealthStatusIsSuccess = false;
+		char g_rmSaveAsName[128]{};
 
 		bool HasPendingEdits()
 		{
@@ -1313,26 +1312,6 @@ namespace hub
 					acc)) {
 				g_activePage = NavPage::ModHub;
 			}
-			char rmBadge[24]{};
-			ImVec4 rmBadgeCol = SeverityColor(DiagSeverity::Warning);
-			if (g_rmHealthLoaded) {
-				if (g_rmHealth.nogginConflict) {
-					std::snprintf(rmBadge, sizeof(rmBadge), "!");
-					rmBadgeCol = SeverityColor(DiagSeverity::Critical);
-				} else if (g_rmHealth.pendingFixes > 0) {
-					std::snprintf(rmBadge, sizeof(rmBadge), "%d", g_rmHealth.pendingFixes);
-					rmBadgeCol = SeverityColor(DiagSeverity::Warning);
-				}
-			}
-			if (DrawNavRailItem(
-					"##nav_racemenu",
-					Tr("nav.racemenu"),
-					IconId::Body,
-					g_activePage == NavPage::RaceMenu,
-					rmBadge[0] ? rmBadge : nullptr,
-					rmBadgeCol)) {
-				g_activePage = NavPage::RaceMenu;
-			}
 			if (DrawNavRailItem("##nav_search", LocalFormat("nav.global_search"), IconId::Search, g_activePage == NavPage::GlobalSearch)) {
 				g_activePage = NavPage::GlobalSearch;
 			}
@@ -1461,7 +1440,7 @@ namespace hub
             const auto after = smf::GetCursorPos();
             char summary[128]{};
             std::snprintf(summary,sizeof(summary),LocalFormat("ui.mods_settings","%zu%zu"),g_mods.size(),CountTotalSettingsLocked());
-            DrawLabel({pos.x+24,pos.y+22},mutedText,"A E T H E R I U M     /     3.7.3");
+            DrawLabel({pos.x+24,pos.y+22},mutedText,"A E T H E R I U M     /     3.9.0");
             Title({pos.x+22,pos.y+45},width<600 ? 26.f : 34.f,snow,FitTextToWidth(Tr("scan.title"), heroInnerW).c_str());
             DrawLabel({pos.x+24,pos.y+98},snow,FitTextToWidth(summary, heroInnerW).c_str());
             {
@@ -2406,6 +2385,54 @@ namespace hub
 			preset.totalKeyEntries = keys;
 		}
 
+		std::string SanitizePresetFileStem(std::string_view input)
+		{
+			constexpr std::string_view kTrim = " \t\r\n";
+			const std::size_t first = input.find_first_not_of(kTrim);
+			if (first == std::string_view::npos) {
+				return {};
+			}
+			const std::size_t last = input.find_last_not_of(kTrim);
+			std::string_view trimmed = input.substr(first, last - first + 1);
+
+			if (trimmed.size() > 6) {
+				const std::string tail = ToLowerAscii(trimmed.substr(trimmed.size() - 6));
+				if (tail == ".jslot") {
+					trimmed.remove_suffix(6);
+				}
+			}
+
+			std::string out;
+			out.reserve(std::min<std::size_t>(trimmed.size(), 80));
+			for (char ch : trimmed) {
+				const unsigned char u = static_cast<unsigned char>(ch);
+				if ((u >= 'A' && u <= 'Z') || (u >= 'a' && u <= 'z') || (u >= '0' && u <= '9') || ch == '_' || ch == '-') {
+					out.push_back(ch);
+				} else if (ch == ' ') {
+					if (!out.empty() && out.back() != '_') {
+						out.push_back('_');
+					}
+				}
+				if (out.size() >= 80) {
+					break;
+				}
+			}
+			while (!out.empty() && out.back() == '_') {
+				out.pop_back();
+			}
+			return out;
+		}
+
+		const char* LocalizedHeadPartKind(std::string_view kind) noexcept
+		{
+			if (kind == "Hair") return Tr("rm.kind.hair");
+			if (kind == "Head") return Tr("rm.kind.head");
+			if (kind == "Eyes") return Tr("rm.kind.eyes");
+			if (kind == "Brows") return Tr("rm.kind.brows");
+			if (kind == "Mouth") return Tr("rm.kind.mouth");
+			return Tr("rm.kind.other");
+		}
+
 		void RefreshRaceMenuLocked()
 		{
 			std::string prevName;
@@ -2432,197 +2459,26 @@ namespace hub
 			}
 			g_rmSelectedIdx = nextIdx;
 			if (g_rmSelectedIdx >= 0) {
-				g_rmActiveOnly = (g_rmPresets[static_cast<std::size_t>(g_rmSelectedIdx)].activeMorphs > 0);
+				const RaceMenuPreset& sel = g_rmPresets[static_cast<std::size_t>(g_rmSelectedIdx)];
+				g_rmOriginalSnapshot = sel;
+				g_rmHasSnapshot = true;
+				g_rmActiveOnly = (sel.activeMorphs > 0);
+			} else {
+				g_rmHasSnapshot = false;
 			}
 		}
 
-		void DrawStudioViewport3D(
-			ImDrawList* dl,
-			ImVec2 vMin,
-			ImVec2 vMax,
-			const RaceMenuPreset& preset,
-			float yawDeg,
-			int lightingMode,
-			int cameraMode,
-			int activeCat,
-			bool german,
-			int& outClickedCat)
-		{
-			outClickedCat = -2;
-			const float w = vMax.x - vMin.x;
-			const float h = vMax.y - vMin.y;
-			const float cx = vMin.x + w * 0.5f;
-
-			// Studio lighting palette (bg glow, key rim, fill rim)
-			ImVec4 bgTop(0.04f, 0.055f, 0.082f, 1.0f);
-			ImVec4 rimKey(0.95f, 0.78f, 0.36f, 0.24f);
-			ImVec4 rimFill(0.32f, 0.68f, 0.94f, 0.16f);
-			if (lightingMode == 1) { // Nordic Cool
-				rimKey = ImVec4(0.46f, 0.84f, 1.0f, 0.26f);
-				rimFill = ImVec4(0.58f, 0.62f, 0.96f, 0.16f);
-			} else if (lightingMode == 2) { // Warm Key
-				rimKey = ImVec4(1.0f, 0.68f, 0.44f, 0.28f);
-				rimFill = ImVec4(0.86f, 0.48f, 0.54f, 0.14f);
-			} else if (lightingMode == 3) { // Dramatic
-				bgTop = ImVec4(0.025f, 0.028f, 0.042f, 1.0f);
-				rimKey = ImVec4(0.96f, 0.36f, 0.48f, 0.28f);
-				rimFill = ImVec4(0.26f, 0.86f, 0.92f, 0.22f);
-			}
-
-			// Background stage & rim glow spheres
-			smf::DrawListAddRectFilled(dl, vMin, vMax, smf::ColorU32(bgTop), 8.0f);
-			smf::DrawListAddCircleFilled(dl, ImVec2(cx - w * 0.22f, vMin.y + h * 0.34f), std::min(w, h) * 0.55f, smf::ColorU32(rimKey), 24);
-			smf::DrawListAddCircleFilled(dl, ImVec2(cx + w * 0.26f, vMin.y + h * 0.46f), std::min(w, h) * 0.48f, smf::ColorU32(rimFill), 24);
-
-			// Perspective floor grid lines
-			const float horizonY = vMin.y + h * 0.78f;
-			const ImU32 gridCol = smf::ColorU32(0.55f, 0.72f, 0.90f, 0.10f);
-			for (int g = -4; g <= 4; ++g) {
-				const float gxTop = cx + static_cast<float>(g) * (w * 0.06f);
-				const float gxBot = cx + static_cast<float>(g) * (w * 0.16f);
-				smf::DrawListAddLine(dl, ImVec2(gxTop, horizonY), ImVec2(gxBot, vMax.y - 4.0f), gridCol, 1.0f);
-			}
-			for (int r = 0; r < 3; ++r) {
-				const float gy = horizonY + static_cast<float>(r + 1) * ((vMax.y - horizonY) * 0.28f);
-				smf::DrawListAddLine(dl, ImVec2(vMin.x + 8.0f, gy), ImVec2(vMax.x - 8.0f, gy), gridCol, 1.0f);
-			}
-
-			// 3D turntable pedestal ring (elliptical approximation via segments)
-			const float pedY = vMin.y + h * 0.85f;
-			const float pedRx = std::min(w * 0.30f, 92.0f);
-			const float pedRy = pedRx * 0.24f;
-			const ImU32 pedCol = smf::ColorU32(rimKey.x, rimKey.y, rimKey.z, 0.62f);
-			const ImU32 pedInner = smf::ColorU32(rimFill.x, rimFill.y, rimFill.z, 0.42f);
-			constexpr int kSegs = 28;
-			for (int i = 0; i < kSegs; ++i) {
-				const float a0 = (static_cast<float>(i) / static_cast<float>(kSegs)) * 6.2831853f;
-				const float a1 = (static_cast<float>(i + 1) / static_cast<float>(kSegs)) * 6.2831853f;
-				smf::DrawListAddLine(dl,
-					ImVec2(cx + std::cos(a0) * pedRx, pedY + std::sin(a0) * pedRy),
-					ImVec2(cx + std::cos(a1) * pedRx, pedY + std::sin(a1) * pedRy),
-					pedCol, 1.8f);
-				smf::DrawListAddLine(dl,
-					ImVec2(cx + std::cos(a0) * pedRx * 0.72f, pedY + std::sin(a0) * pedRy * 0.72f),
-					ImVec2(cx + std::cos(a1) * pedRx * 0.72f, pedY + std::sin(a1) * pedRy * 0.72f),
-					pedInner, 1.1f);
-			}
-			// Rotating yaw notch on turntable ring
-			const float yawRad = yawDeg * 0.01745329f;
-			const float nx = cx + std::sin(yawRad) * pedRx;
-			const float ny = pedY + std::cos(yawRad) * pedRy;
-			smf::DrawListAddCircleFilled(dl, ImVec2(nx, ny), 3.6f, smf::ColorU32(rimKey.x, rimKey.y, rimKey.z, 0.95f), 10);
-
-			// Parametric 3D-shaded figure (reacts to weight, hairColor, yaw & camera framing)
-			const float weightNorm = std::clamp(static_cast<float>(preset.weight) / 100.0f, 0.0f, 1.0f);
-			const float faceShift = std::sin(yawRad) * 14.0f;
-			const float widthScale = 0.76f + 0.24f * std::fabs(std::cos(yawRad));
-			const float bodyBuild = 0.88f + weightNorm * 0.26f;
-
-			float zoom = 1.0f;
-			float centerY = vMin.y + h * 0.49f;
-			if (cameraMode == 1) { zoom = 1.48f; centerY = vMin.y + h * 0.62f; }      // Bust
-			else if (cameraMode == 2) { zoom = 1.82f; centerY = vMin.y + h * 0.76f; } // Hair
-			else if (cameraMode == 3) { zoom = 1.45f; centerY = vMin.y + h * 0.60f; } // Profile
-
-			const float s = std::min(w, h) * 0.40f * zoom;
-			const float headR = s * 0.24f;
-			const float headY = centerY - s * 0.50f;
-			const float headX = cx + faceShift * 0.35f;
-
-			float hr = 0.2f, hg = 0.16f, hb = 0.14f;
-			ExtractHairRgb(preset.hairColor, hr, hg, hb);
-			const float lum = 0.299f * hr + 0.587f * hg + 0.114f * hb;
-			const float lift = (lum < 0.16f) ? (0.16f - lum) * 0.7f : 0.0f;
-			const ImU32 hairDark = smf::ColorU32(AdjustHairTone(hr, hg, hb, 0.64f, lift * 0.5f));
-			const ImU32 hairMain = smf::ColorU32(AdjustHairTone(hr, hg, hb, 1.00f, lift));
-			const ImU32 hairSheen = smf::ColorU32(AdjustHairTone(hr, hg, hb, 1.42f, lift + 0.15f, 0.82f));
-			const ImU32 skinBase = smf::ColorU32(0.86f, 0.74f, 0.66f, 0.98f);
-			const ImU32 skinShade = smf::ColorU32(0.66f, 0.52f, 0.45f, 0.98f);
-			const ImU32 outfitCol = smf::ColorU32(0.14f, 0.17f, 0.23f, 0.96f);
-			const ImU32 rimLine = smf::ColorU32(rimKey.x, rimKey.y, rimKey.z, 0.72f);
-
-			// Back hair mass
-			smf::DrawListAddCircleFilled(dl, ImVec2(headX - faceShift * 0.22f, headY - headR * 0.08f), headR * 1.44f, hairDark, 22);
-			smf::DrawListAddRectFilled(dl,
-				ImVec2(headX - headR * 1.32f * widthScale - faceShift * 0.15f, headY),
-				ImVec2(headX + headR * 1.32f * widthScale - faceShift * 0.15f, headY + s * 0.82f),
-				hairDark, 10.0f);
-
-			// Torso / Shoulders (3D shaded silhouette)
-			if (cameraMode != 2) {
-				const float shW = s * 0.46f * bodyBuild * widthScale;
-				const float waistW = s * 0.28f * bodyBuild * widthScale;
-				const float hipW = s * 0.42f * bodyBuild * widthScale;
-				const float shY = headY + headR * 1.45f;
-				const float waistY = shY + s * 0.48f;
-				const float hipY = waistY + s * 0.34f;
-				smf::DrawListAddTriangleFilled(dl, ImVec2(cx - shW, shY), ImVec2(cx + shW, shY), ImVec2(cx, waistY), outfitCol);
-				smf::DrawListAddTriangleFilled(dl, ImVec2(cx - shW, shY), ImVec2(cx - waistW, waistY), ImVec2(cx, waistY), outfitCol);
-				smf::DrawListAddTriangleFilled(dl, ImVec2(cx + shW, shY), ImVec2(cx + waistW, waistY), ImVec2(cx, waistY), outfitCol);
-				if (cameraMode == 0) {
-					smf::DrawListAddTriangleFilled(dl, ImVec2(cx - waistW, waistY), ImVec2(cx + waistW, waistY), ImVec2(cx - hipW, hipY), outfitCol);
-					smf::DrawListAddTriangleFilled(dl, ImVec2(cx + waistW, waistY), ImVec2(cx + hipW, hipY), ImVec2(cx - hipW, hipY), outfitCol);
-				}
-				// Neck & key rim highlight
-				smf::DrawListAddRectFilled(dl, ImVec2(headX - headR * 0.34f, headY + headR * 0.72f), ImVec2(headX + headR * 0.34f, shY + 6.0f), skinShade, 4.0f);
-				smf::DrawListAddLine(dl, ImVec2(cx - shW, shY), ImVec2(cx - waistW, waistY), rimLine, 1.8f);
-			}
-
-			// Head + shading + features (rotate slightly with yaw)
-			smf::DrawListAddCircleFilled(dl, ImVec2(headX, headY + headR * 0.06f), headR, skinBase, 22);
-			const float frontFade = std::cos(yawRad);
-			if (frontFade > -0.2f) {
-				const float eyeX = headX + faceShift * 0.60f;
-				const float eyeY = headY + headR * 0.14f;
-				const float eyeSep = headR * 0.34f * std::max(0.35f, std::fabs(frontFade));
-				smf::DrawListAddCircleFilled(dl, ImVec2(eyeX - eyeSep, eyeY), std::max(1.5f, headR * 0.10f), smf::ColorU32(0.18f, 0.24f, 0.32f, 0.92f), 8);
-				smf::DrawListAddCircleFilled(dl, ImVec2(eyeX + eyeSep, eyeY), std::max(1.5f, headR * 0.10f), smf::ColorU32(0.18f, 0.24f, 0.32f, 0.92f), 8);
-				smf::DrawListAddCircleFilled(dl, ImVec2(eyeX - eyeSep, eyeY), std::max(1.0f, headR * 0.05f), smf::ColorU32(0.55f, 0.86f, 1.0f, 0.95f), 8);
-				smf::DrawListAddCircleFilled(dl, ImVec2(eyeX + eyeSep, eyeY), std::max(1.0f, headR * 0.05f), smf::ColorU32(0.55f, 0.86f, 1.0f, 0.95f), 8);
-			}
-
-			// Crown hair & anisotropic highlight arc
-			smf::DrawListAddCircleFilled(dl, ImVec2(headX, headY - headR * 0.42f), headR * 1.08f, hairMain, 20);
-			smf::DrawListAddLine(dl, ImVec2(headX - headR * 0.65f, headY - headR * 0.85f), ImVec2(headX + headR * 0.25f, headY - headR * 1.02f), hairSheen, 2.2f);
-			smf::DrawListAddLine(dl, ImVec2(headX - headR * 1.05f, headY - headR * 0.25f), ImVec2(headX - headR * 1.22f, headY + headR * 1.45f), hairSheen, 1.4f);
-
-			// Clickable 3D Body-Zone Hotspots
-			struct Zone { int cat; float yFrac; const char* lblDe; const char* lblEn; };
-			static constexpr std::array<Zone, 5> kZones = {{
-				{ static_cast<int>(MorphCategory::HairSMP),       0.17f, "Haare", "Hair" },
-				{ static_cast<int>(MorphCategory::EyesBrows),     0.30f, "Augen", "Eyes" },
-				{ static_cast<int>(MorphCategory::Face),          0.42f, "Gesicht", "Face" },
-				{ static_cast<int>(MorphCategory::Body),          0.58f, "Körper", "Body" },
-				{ static_cast<int>(MorphCategory::MakeupOverlays),0.72f, "Overlays", "Overlays" }
-			}};
-			for (std::size_t zi = 0; zi < kZones.size(); ++zi) {
-				const auto& z = kZones[zi];
-				const bool active = (activeCat == z.cat);
-				const bool rightSide = (zi % 2 == 1);
-				const float py = vMin.y + h * z.yFrac;
-				const float dotX = cx + (rightSide ? 1.0f : -1.0f) * std::min(w * 0.24f, 64.0f);
-				const ImVec4 zCol = MorphCategoryColor(static_cast<MorphCategory>(z.cat));
-				smf::DrawListAddCircleFilled(dl, ImVec2(dotX, py), active ? 5.5f : 4.0f, smf::ColorU32(zCol), 12);
-				smf::DrawListAddCircle(dl, ImVec2(dotX, py), active ? 8.5f : 6.0f, smf::ColorU32(zCol.x, zCol.y, zCol.z, active ? 0.90f : 0.42f), 12, 1.2f);
-				const char* lbl = german ? z.lblDe : z.lblEn;
-				const float lw = MeasureLabel(lbl) + 12.0f;
-				const float lx = rightSide ? std::min(vMax.x - lw - 6.0f, dotX + 12.0f) : std::max(vMin.x + 6.0f, dotX - 12.0f - lw);
-				smf::DrawListAddLine(dl, ImVec2(dotX, py), ImVec2(rightSide ? lx : lx + lw, py), smf::ColorU32(zCol.x, zCol.y, zCol.z, 0.55f), 1.0f);
-				DrawCenteredPill(dl, ImVec2(lx, py), false, py, lbl, zCol, active ? 0.34f : 0.16f, active ? 0.95f : 0.45f, 6.0f, 2.0f, 36.0f, 6.0f);
-			}
-
-			// Border & angle badge
-			char angBuf[48]{};
-			std::snprintf(angBuf, sizeof(angBuf), "%0.0f°  |  %s", yawDeg, preset.hasSmpHair ? "SMP" : "Static");
-			DrawCenteredPill(dl, ImVec2(vMax.x - 8.0f, vMin.y + 16.0f), true, vMin.y + 16.0f, angBuf, preset.hasSmpHair ? ImVec4(0.36f, 0.82f, 0.98f, 1.0f) : ImVec4(0.68f, 0.77f, 0.84f, 1.0f), 0.24f, 0.75f, 6.0f, 2.0f, 44.0f, 6.0f);
-			smf::DrawListAddRect(dl, vMin, vMax, smf::ColorU32(rimKey.x, rimKey.y, rimKey.z, 0.45f), 8.0f, ImDrawFlags_None, 1.0f);
-		}
-
-		void DrawRaceMenuStudioPageLocked()
+		void DrawRaceMenuHookOverlayLocked()
 		{
 			if (!g_rmLoaded || !g_rmHealthLoaded) {
 				RefreshRaceMenuLocked();
 			}
+
+			ImGuiViewport* vp = smf::GetMainViewport();
+			const float vpX = vp ? vp->Pos.x : 0.0f;
+			const float vpY = vp ? vp->Pos.y : 0.0f;
+			const float vpW = vp ? vp->Size.x : 1920.0f;
+			const float vpH = vp ? vp->Size.y : 1080.0f;
 
 			const bool de = (CurrentLanguage() == "de");
 			const ImVec4 acc = AccentColorVec(1.0f);
@@ -2633,741 +2489,559 @@ namespace hub
 			const ImVec4 smpCol(0.36f, 0.82f, 0.98f, 1.0f);
 			const ImVec4 snow(0.95f, 0.97f, 1.0f, 1.0f);
 
-			const float totalAvailW = std::max(320.0f, smf::GetContentRegionAvail().x);
+			const ImGuiWindowFlags dockFlags =
+				ImGuiWindowFlags_NoTitleBar |
+				ImGuiWindowFlags_NoResize |
+				ImGuiWindowFlags_NoMove |
+				ImGuiWindowFlags_NoCollapse;
 
-			// Top Optimizer Banner (skee64.ini Next-Gen + NOGGIN conflict)
-			{
-				const char* nextGenLbl = Tr("rm.apply_nextgen");
-				const float btnW = std::min(totalAvailW - 28.0f, std::max(150.0f, CalcButtonWidth(nextGenLbl)));
-				const float btnH = std::max(34.0f, MeasureSize(nextGenLbl, true).y + 10.0f);
-				const bool stackBannerBtn = totalAvailW < 1040.0f;
-				const float textMaxW = stackBannerBtn ? std::max(120.0f, totalAvailW - 56.0f) : std::max(120.0f, totalAvailW - btnW - 76.0f);
-
-				char skeeBuf[128]{};
-				if (!g_rmHealth.skeeFound) {
-					std::snprintf(skeeBuf, sizeof(skeeBuf), "%s", Tr("rm.skee_missing"));
-				} else if (g_rmHealth.pendingFixes == 0) {
-					std::snprintf(skeeBuf, sizeof(skeeBuf), "%s", Tr("rm.skee_ok"));
-				} else {
-					const int skeeFixes = g_rmHealth.pendingFixes - (g_rmHealth.nogginConflict ? 1 : 0);
-					std::snprintf(skeeBuf, sizeof(skeeBuf), LocalFormat("rm.skee_pending", "%d"), skeeFixes);
-				}
-
-				const std::string titleFit = FitTextToWidth(Tr("rm.title"), textMaxW);
-				const float titleH = std::max(20.0f, MeasureSize(titleFit.c_str(), true).y);
-				const std::string skeeFit = FitTextToWidth(skeeBuf, textMaxW);
-				const float skeeH = std::max(20.0f, MeasureSize(skeeFit.c_str(), true).y);
-
-				std::string nogFit;
-				float nogPillH = 0.0f;
-				if (g_rmHealth.nogginConflict) {
-					nogFit = FitTextToWidth(Tr("rm.noggin_conflict"), std::max(80.0f, textMaxW - 20.0f));
-					nogPillH = std::max(22.0f, MeasureSize(nogFit.c_str(), true).y + 6.0f);
-				}
-
-				std::string stFit;
-				float stH = 0.0f;
-				if (!g_rmHealthStatusText.empty()) {
-					stFit = FitTextToWidth(g_rmHealthStatusText, textMaxW);
-					stH = std::max(18.0f, MeasureSize(stFit.c_str(), true).y);
-				}
-
-				float contentH = 12.0f + titleH + 6.0f + skeeH;
-				if (g_rmHealth.nogginConflict) {
-					contentH += 8.0f + nogPillH;
-				}
-				if (!stFit.empty()) {
-					contentH += 6.0f + stH;
-				}
-				const float bannerH = stackBannerBtn
-					? (contentH + 12.0f + btnH + 12.0f)
-					: std::max(contentH + 12.0f, btnH + 24.0f);
-				const ImVec2 bLocal = smf::GetCursorPos();
-				const ImVec2 bScreen = smf::GetCursorScreenPos();
-				ImDrawList* dl = smf::GetWindowDrawList();
-
-				const ImVec4 bannerAccent = g_rmHealth.nogginConflict
-					? critCol
-					: (g_rmHealth.pendingFixes > 0 ? warnCol : okCol);
-
-				smf::DrawListAddRectFilled(dl, bScreen, ImVec2(bScreen.x + totalAvailW, bScreen.y + bannerH),
-					smf::ColorU32(0.065f, 0.082f, 0.115f, 0.94f), 8.0f);
-				smf::DrawListAddRect(dl, bScreen, ImVec2(bScreen.x + totalAvailW, bScreen.y + bannerH),
-					smf::ColorU32(bannerAccent.x, bannerAccent.y, bannerAccent.z, 0.52f), 8.0f, ImDrawFlags_None, 1.0f);
-				smf::DrawListAddRectFilled(dl, bScreen, ImVec2(bScreen.x + 4.0f, bScreen.y + bannerH),
-					smf::ColorU32(bannerAccent), 2.0f);
-
-				DrawVectorIcon(dl, IconId::Shield, ImVec2(bScreen.x + 24.0f, bScreen.y + 12.0f + titleH * 0.5f), 18.0f, smf::ColorU32(bannerAccent), 1.6f);
-				float cy = bScreen.y + 12.0f;
-				DrawLabel(ImVec2(bScreen.x + 40.0f, cy), snow, titleFit.c_str());
-				cy += titleH + 6.0f;
-
-				const ImVec4 skeeCol = (!g_rmHealth.skeeFound || g_rmHealth.pendingFixes > (g_rmHealth.nogginConflict ? 1 : 0))
-					? warnCol : okCol;
-				DrawLabel(ImVec2(bScreen.x + 40.0f, cy), skeeCol, skeeFit.c_str());
-				cy += skeeH;
-
-				if (g_rmHealth.nogginConflict) {
-					cy += 8.0f;
-					DrawCenteredPill(dl, ImVec2(bScreen.x + 40.0f, cy + nogPillH * 0.5f), false, cy + nogPillH * 0.5f, nogFit.c_str(), critCol, 0.24f, 0.80f, 8.0f, 3.0f, 40.0f, 8.0f);
-					cy += nogPillH;
-				}
-
-				if (!stFit.empty()) {
-					cy += 6.0f;
-					const ImVec4 stCol = g_rmHealthStatusIsError ? critCol : (g_rmHealthStatusIsSuccess ? okCol : mutedText);
-					DrawLabel(ImVec2(bScreen.x + 40.0f, cy), stCol, stFit.c_str());
-					cy += stH;
-				}
-
-				if (stackBannerBtn) {
-					smf::SetCursorPos(ImVec2(bLocal.x + 14.0f, bLocal.y + contentH + 12.0f));
-				} else {
-					smf::SetCursorPos(ImVec2(bLocal.x + totalAvailW - btnW - 14.0f, bLocal.y + (bannerH - btnH) * 0.5f));
-				}
-				DrawAccentButtonColor(g_rmHealth.pendingFixes > 0 || g_rmHealth.nogginConflict);
-				if (smf::Button(nextGenLbl, ImVec2(btnW, btnH))) {
-					std::string summary;
-					const bool ok = ApplyNextGenRaceMenuPreset(g_dataDir, summary);
-					g_rmHealth = AnalyzeRaceMenuSetup(g_dataDir);
-					g_rmHealthLoaded = true;
-					g_rmHealthStatusText = summary;
-					g_rmHealthStatusIsError = !ok;
-					g_rmHealthStatusIsSuccess = ok;
-				}
-				PopAccentButtonColor(g_rmHealth.pendingFixes > 0 || g_rmHealth.nogginConflict);
-
-				smf::SetCursorPos(ImVec2(bLocal.x, bLocal.y + bannerH + 8.0f));
-			}
-
-			const bool threeCol = (totalAvailW >= 1040.0f && !g_rmDockMode);
-			const bool stacked = (totalAvailW < 920.0f);
-			const float leftW = threeCol
-				? std::clamp(totalAvailW * 0.24f, 240.0f, 300.0f)
-				: (stacked ? 0.0f : std::clamp(totalAvailW * 0.40f, 260.0f, 440.0f));
-			const float centerW = threeCol ? std::clamp(totalAvailW * 0.40f, 360.0f, 520.0f) : 0.0f;
-			const float leftH = stacked ? 276.0f : 0.0f;
-
-			// Left/Top Pane — Dynamic Visual Preset & Hair Card Grid
-			const bool leftOpen = smf::BeginChild("##rm_left_pane", ImVec2(leftW, leftH), ImGuiChildFlags_Border);
-			if (leftOpen) {
-				const float paneW = std::max(180.0f, smf::GetContentRegionAvail().x);
-				const char* rescanLbl = Tr("rm.rescan");
-				const float rescanW = std::max(84.0f, CalcButtonWidth(rescanLbl));
-				const bool stackSearch = paneW < (rescanW + 140.0f);
-				if (auto fn = smf::GetAPI().igSetNextItemWidth) {
-					fn(stackSearch ? paneW : std::max(100.0f, paneW - rescanW - 8.0f));
-				}
-				smf::InputTextWithHint("##rm_preset_search", Tr("rm.search_presets"), g_rmPresetSearch, sizeof(g_rmPresetSearch));
-				if (!stackSearch) smf::SameLine(0.0f, 6.0f);
-				if (smf::Button(rescanLbl, ImVec2(rescanW, 0.0f))) {
-					RefreshRaceMenuLocked();
-					g_rmStatusText.clear();
-				}
-
-				// Roadmap v3.5 pill for 3D offscreen thumbnails
-				{
-					const ImVec2 pillPos = smf::GetCursorScreenPos();
-					ImDrawList* dl = smf::GetWindowDrawList();
-					const std::string rmNote = FitTextToWidth(Tr("rm.roadmap_3d"), std::max(60.0f, paneW - 16.0f));
-					const ImVec2 rmSz = MeasureSize(rmNote.c_str(), true);
-					const float pillH = std::max(22.0f, rmSz.y + 6.0f);
-					smf::DrawListAddRectFilled(dl, pillPos, ImVec2(pillPos.x + paneW, pillPos.y + pillH),
-						smf::ColorU32(0.14f, 0.18f, 0.25f, 0.72f), 5.0f);
-					smf::DrawListAddRect(dl, pillPos, ImVec2(pillPos.x + paneW, pillPos.y + pillH),
-						smf::ColorU32(acc.x, acc.y, acc.z, 0.30f), 5.0f, ImDrawFlags_None, 1.0f);
-					DrawLabel(ImVec2(pillPos.x + 8.0f, pillPos.y + (pillH - rmSz.y) * 0.5f), mutedText, rmNote.c_str());
-					smf::Dummy(ImVec2(paneW, pillH + 2.0f));
-				}
-
-				smf::Separator();
-				smf::Spacing();
-
-				const std::string presetQuery = ToLowerAscii(g_rmPresetSearch);
-				std::vector<int> filteredPresetIdx;
-				filteredPresetIdx.reserve(g_rmPresets.size());
-				for (std::size_t i = 0; i < g_rmPresets.size(); ++i) {
-					if (presetQuery.empty() ||
-					    ContainsCI(g_rmPresets[i].name, presetQuery) ||
-					    ContainsCI(g_rmPresets[i].bodyType, presetQuery) ||
-					    ContainsCI(g_rmPresets[i].hairTypeLabel, presetQuery)) {
-						filteredPresetIdx.push_back(static_cast<int>(i));
-					}
-				}
-
-				if (g_rmPresets.empty()) {
-					smf::Spacing();
-					TextColoredWrapped(warnCol, "%s", Tr("rm.no_presets"));
-					smf::Spacing();
-					smf::TextWrapped("%s", Tr("rm.no_presets_hint"));
-				} else if (filteredPresetIdx.empty()) {
-					TextColoredWrapped(mutedText, "%s", Tr("hub.no_matches"));
-				} else {
-					const float cardGap = 8.0f;
-					const float gridW = std::max(200.0f, smf::GetContentRegionAvail().x);
-					const int cols = stacked ? ((gridW >= 360.0f) ? 2 : 1) : ((gridW >= 300.0f) ? 2 : 1);
-					const float cardW = (cols == 2) ? (gridW - cardGap) * 0.5f : gridW;
-					const float portraitH = stacked ? std::clamp(cardW * 0.42f, 76.0f, 102.0f) : std::clamp(cardW * 0.78f, 92.0f, 132.0f);
-					const float cardLineH = std::max(18.0f, MeasureSize("Ag", true).y);
-					const float cardH = portraitH + 7.0f + cardLineH + 4.0f + cardLineH + 10.0f;
-
-					for (std::size_t k = 0; k < filteredPresetIdx.size(); ++k) {
-						const int idx = filteredPresetIdx[k];
-						const RaceMenuPreset& preset = g_rmPresets[static_cast<std::size_t>(idx)];
-						const bool isSelected = (idx == g_rmSelectedIdx);
-
-						if (cols == 2 && (k % 2 == 1)) {
-							smf::SameLine(0.0f, cardGap);
-						}
-
-						smf::PushID(preset.name.c_str());
-						const ImVec2 cStart = smf::GetCursorScreenPos();
-						const ImVec2 cEnd(cStart.x + cardW, cStart.y + cardH);
-						const bool clicked = smf::InvisibleButton("##rm_card", ImVec2(cardW, cardH));
-						const bool hovered = smf::IsItemHovered();
-
-						ImDrawList* dl = smf::GetWindowDrawList();
-						const ImU32 cardBg = isSelected
-							? smf::ColorU32(acc.x, acc.y, acc.z, 0.16f)
-							: (hovered ? smf::ColorU32(0.14f, 0.17f, 0.23f, 0.94f) : smf::ColorU32(0.08f, 0.10f, 0.14f, 0.90f));
-						const ImU32 cardBorder = isSelected
-							? smf::ColorU32(0.95f, 0.78f, 0.34f, 0.98f)
-							: (hovered ? smf::ColorU32(acc.x, acc.y, acc.z, 0.65f) : smf::ColorU32(1.0f, 1.0f, 1.0f, 0.12f));
-
-						smf::DrawListAddRectFilled(dl, cStart, cEnd, cardBg, 8.0f);
-						DrawProceduralPortrait(dl, ImVec2(cStart.x + 4.0f, cStart.y + 4.0f), ImVec2(cEnd.x - 4.0f, cStart.y + portraitH), preset);
-
-						// Top-left SMP / Static pill
-						float leftPillRight = cStart.x + 8.0f;
-						{
-							const char* hairLbl = preset.hairTypeLabel.c_str();
-							const ImVec4 pCol = preset.hasSmpHair ? smpCol : mutedText;
-							const float pw = DrawCenteredPill(dl, ImVec2(cStart.x + 8.0f, cStart.y + 18.0f), false, cStart.y + 18.0f, hairLbl, pCol, 0.30f, 0.82f, 6.0f, 2.0f, 28.0f, 6.0f);
-							leftPillRight = cStart.x + 8.0f + pw + 6.0f;
-						}
-
-						// Top-right Body type pill (only if enough width to avoid colliding)
-						{
-							const char* bodyLbl = preset.bodyType == "3BA/CBBE" ? "3BA" : preset.bodyType.c_str();
-							const ImVec4 bCol = (preset.bodyType == "UBE")
-								? ImVec4(0.95f, 0.72f, 0.36f, 1.0f)
-								: ((preset.bodyType == "3BA/CBBE" || preset.bodyType == "BHUNP")
-									? ImVec4(0.92f, 0.56f, 0.76f, 1.0f)
-									: mutedText);
-							const float needW = MeasureLabel(bodyLbl) + 12.0f;
-							if (cEnd.x - 8.0f - needW > leftPillRight) {
-								DrawCenteredPill(dl, ImVec2(cEnd.x - 8.0f, cStart.y + 18.0f), true, cStart.y + 18.0f, bodyLbl, bCol, 0.30f, 0.82f, 6.0f, 2.0f, 28.0f, 6.0f);
-							}
-						}
-
-						// Bottom label strip: hair RGB swatch dot + preset name + active/total count
-						float hr = 0.0f, hg = 0.0f, hb = 0.0f;
-						ExtractHairRgb(preset.hairColor, hr, hg, hb);
-						const float cardTitleY = cStart.y + portraitH + 7.0f;
-						const float cardDotY = cardTitleY + cardLineH * 0.5f;
-						smf::DrawListAddCircleFilled(dl, ImVec2(cStart.x + 12.0f, cardDotY), 4.5f, smf::ColorU32(hr, hg, hb, 1.0f), 12);
-						smf::DrawListAddCircle(dl, ImVec2(cStart.x + 12.0f, cardDotY), 4.5f, smf::ColorU32(1.0f, 1.0f, 1.0f, 0.45f), 12, 1.0f);
-
-						const std::string title = FitTextToWidth(preset.name, std::max(36.0f, cardW - 30.0f));
-						DrawLabel(ImVec2(cStart.x + 21.0f, cardTitleY), isSelected ? ImVec4(0.98f, 0.84f, 0.42f, 1.0f) : snow, title.c_str());
-
-						char cntBuf[48]{};
-						std::snprintf(cntBuf, sizeof(cntBuf), "%zu/%zu morphs", preset.activeMorphs, preset.totalMorphs);
-						DrawLabel(ImVec2(cStart.x + 9.0f, cardTitleY + cardLineH + 4.0f), mutedText, FitTextToWidth(cntBuf, std::max(36.0f, cardW - 18.0f)).c_str());
-
-						smf::DrawListAddRect(dl, cStart, cEnd, cardBorder, 8.0f, ImDrawFlags_None, isSelected ? 2.0f : 1.0f);
-
-						if (clicked) {
-							g_rmSelectedIdx = idx;
-							g_rmOriginalSnapshot = preset;
-							g_rmHasSnapshot = true;
-							g_rmVisibleLimit = 200;
-							g_rmActiveOnly = (preset.activeMorphs > 0);
-							g_rmStatusText.clear();
-						}
-						if (hovered) {
-							smf::SetTooltip("%s\n%s  |  %s\nActive: %zu / %zu  |  Keys: %zu",
-								preset.name.c_str(),
-								preset.bodyType.c_str(),
-								preset.hairTypeLabel.c_str(),
-								preset.activeMorphs,
-								preset.totalMorphs,
-								preset.totalKeyEntries);
-						}
-						smf::PopID();
-					}
-				}
-			}
-			smf::EndChild();
-
-			if (stacked) {
-				smf::Spacing();
-			} else {
-				smf::SameLine(0.0f, 10.0f);
-			}
-
-			// Helper lambdas for Studio Viewport & Action Dock (shared between 3-column center pane & stacked fallback)
-			auto drawStudioViewportAndDock = [&](RaceMenuPreset& preset, float paneAvailW, float vpH) {
-				// Compact Preset Header Strip
-				{
-					const ImVec2 hLocal = smf::GetCursorPos();
-					const ImVec2 hScreen = smf::GetCursorScreenPos();
-					ImDrawList* dl = smf::GetWindowDrawList();
-					const float hdrLineH = std::max(19.0f, MeasureSize("Ag", true).y);
-					const float hdrStep = hdrLineH + 3.0f;
-					const float headerH = std::max(72.0f, 8.0f + hdrStep * 2.0f + hdrLineH + 10.0f);
-					const float textMaxW = std::max(80.0f, paneAvailW - 78.0f);
-					smf::DrawListAddRectFilled(dl, hScreen, ImVec2(hScreen.x + paneAvailW, hScreen.y + headerH),
-						smf::ColorU32(0.075f, 0.094f, 0.130f, 0.90f), 8.0f);
-					smf::DrawListAddRect(dl, hScreen, ImVec2(hScreen.x + paneAvailW, hScreen.y + headerH),
-						smf::ColorU32(acc.x, acc.y, acc.z, 0.35f), 8.0f, ImDrawFlags_None, 1.0f);
-					DrawProceduralPortrait(dl, ImVec2(hScreen.x + 6.0f, hScreen.y + 6.0f), ImVec2(hScreen.x + 60.0f, hScreen.y + headerH - 6.0f), preset);
-					DrawLabel(ImVec2(hScreen.x + 70.0f, hScreen.y + 8.0f), snow, FitTextToWidth(preset.name, textMaxW).c_str());
-					char metaLine[192]{};
-					std::snprintf(metaLine, sizeof(metaLine), "%s  |  %s  |  Head: %s",
-						preset.bodyType.c_str(), preset.hairTypeLabel.c_str(), ShortHeadTextureLabel(preset.headTexture).c_str());
-					DrawLabel(ImVec2(hScreen.x + 70.0f, hScreen.y + 8.0f + hdrStep), acc, FitTextToWidth(metaLine, textMaxW).c_str());
-					char countLine[160]{};
-					std::snprintf(countLine, sizeof(countLine),
-						de ? "Aktiv: %zu/%zu  |  Keys: %zu  |  #%06X" : "Active: %zu/%zu  |  Keys: %zu  |  #%06X",
-						preset.activeMorphs, preset.totalMorphs, preset.totalKeyEntries, preset.hairColor & 0x00FFFFFFu);
-					DrawLabel(ImVec2(hScreen.x + 70.0f, hScreen.y + 8.0f + hdrStep * 2.0f), mutedText, FitTextToWidth(countLine, textMaxW).c_str());
-					smf::SetCursorPos(ImVec2(hLocal.x, hLocal.y + headerH + 6.0f));
-				}
-
-				// Studio Viewport Header + Floating Overlay Toggle
-				{
-					WrapRow vpHdrRow(8.0f);
-					vpHdrRow.Next(MeasureLabel(Tr("rm.studio_viewport")));
-					smf::TextColored(acc, "%s", Tr("rm.studio_viewport"));
-					const char* dockLbl = Tr("rm.dock_mode");
-					vpHdrRow.Next(CalcCheckboxWidth(dockLbl));
-					smf::Checkbox(dockLbl, &g_rmDockMode);
-				}
-
-				if (!g_rmDockMode) {
-					const ImVec2 vpLocal = smf::GetCursorPos();
-					const ImVec2 vpStart = smf::GetCursorScreenPos();
-					ImDrawList* dl = smf::GetWindowDrawList();
-					int unusedCat = -2;
-					DrawStudioViewport3D(dl, vpStart, ImVec2(vpStart.x + paneAvailW, vpStart.y + vpH),
-						preset, g_rmYaw, g_rmLighting, g_rmCamera, g_rmCategoryFilter, de, unusedCat);
-					struct ZoneHit { int cat; float yFrac; const char* id; };
-					static constexpr std::array<ZoneHit, 5> kHits = {{
-						{ static_cast<int>(MorphCategory::HairSMP),       0.17f, "##hz_hair" },
-						{ static_cast<int>(MorphCategory::EyesBrows),     0.30f, "##hz_eyes" },
-						{ static_cast<int>(MorphCategory::Face),          0.42f, "##hz_face" },
-						{ static_cast<int>(MorphCategory::Body),          0.58f, "##hz_body" },
-						{ static_cast<int>(MorphCategory::MakeupOverlays),0.72f, "##hz_ovl" }
-					}};
-					for (std::size_t zi = 0; zi < kHits.size(); ++zi) {
-						const bool rightSide = (zi % 2 == 1);
-						const float py = vpLocal.y + vpH * kHits[zi].yFrac - 12.0f;
-						const float px = vpLocal.x + (rightSide ? paneAvailW * 0.54f : 4.0f);
-						smf::SetCursorPos(ImVec2(px, py));
-						if (smf::InvisibleButton(kHits[zi].id, ImVec2(paneAvailW * 0.42f, 24.0f))) {
-							g_rmCategoryFilter = (g_rmCategoryFilter == kHits[zi].cat) ? -1 : kHits[zi].cat;
-							g_rmVisibleLimit = 200;
-						}
-					}
-					smf::SetCursorPos(ImVec2(vpLocal.x, vpLocal.y + vpH + 6.0f));
-
-					// Turntable Yaw + Lighting Preset (exact width budget so right label never clips)
-					const ImGuiStyle* ctrlSt = smf::GetStyle();
-					const float innerX = ctrlSt ? ctrlSt->ItemInnerSpacing.x : 4.0f;
-					const char* yawLbl = Tr("rm.yaw");
-					const char* lightLbl = Tr("rm.lighting");
-					const float yawLblW = MeasureLabel(yawLbl) + innerX + 4.0f;
-					const float lightLblW = MeasureLabel(lightLbl) + innerX + 4.0f;
-					const float minYawSliderW = 72.0f;
-					const float minLightComboW = 112.0f;
-					const bool pairCtrls = (paneAvailW >= (minYawSliderW + yawLblW + 8.0f + minLightComboW + 4.0f));
-					const std::string lightItems =
-						std::string(Tr("rm.light.gold")) + '\0' +
-						Tr("rm.light.cool") + '\0' +
-						Tr("rm.light.warm") + '\0' +
-						Tr("rm.light.dramatic") + '\0';
-					if (pairCtrls) {
-						const float remainW = paneAvailW - yawLblW - 8.0f - 2.0f;
-						const float comboW = std::clamp(remainW * 0.50f, minLightComboW, std::max(minLightComboW, remainW - minYawSliderW));
-						const float yawW = std::max(minYawSliderW, remainW - comboW);
-						if (auto fn = smf::GetAPI().igSetNextItemWidth) fn(yawW);
-						smf::SliderFloat(yawLbl, &g_rmYaw, -180.0f, 180.0f, "%.0f°");
-						smf::SameLine(0.0f, 8.0f);
-						if (auto fn = smf::GetAPI().igSetNextItemWidth) fn(comboW);
-						smf::Combo("##rm_lighting", &g_rmLighting, lightItems.c_str());
-						if (smf::IsItemHovered()) smf::SetTooltip("%s", lightLbl);
-					} else {
-						if (auto fn = smf::GetAPI().igSetNextItemWidth) fn(std::max(80.0f, paneAvailW - yawLblW));
-						smf::SliderFloat(yawLbl, &g_rmYaw, -180.0f, 180.0f, "%.0f°");
-						if (auto fn = smf::GetAPI().igSetNextItemWidth) fn(std::max(100.0f, paneAvailW - lightLblW));
-						smf::Combo(lightLbl, &g_rmLighting, lightItems.c_str());
-					}
-
-					// Camera Framing Pills
-					WrapRow camRow(6.0f);
-					static constexpr std::array<const char*, 4> kCamKeys = { "rm.cam.full", "rm.cam.bust", "rm.cam.hair", "rm.cam.profile" };
-					for (int ci = 0; ci < 4; ++ci) {
-						const char* cl = Tr(kCamKeys[static_cast<std::size_t>(ci)]);
-						camRow.Next(CalcIconPillWidth(cl));
-						char cid[24]{};
-						std::snprintf(cid, sizeof(cid), "##rm_cam_%d", ci);
-						if (DrawIconPillButton(cid, cl, IconId::Palette, acc, g_rmCamera == ci)) {
-							g_rmCamera = ci;
-							if (ci == 3) g_rmYaw = 68.0f;
-							else if (ci == 0 || ci == 1) g_rmYaw = 0.0f;
-						}
-					}
-				} else {
-					TextColoredWrapped(mutedText, "%s", Tr("rm.dock_hint"));
-				}
-
-				smf::Spacing();
-				smf::Separator();
-				smf::Spacing();
-
-				// Studio Action Dock: DNA Blend + Save Preset + Save Active
-				if (g_rmPresets.size() >= 2) {
-					WrapRow blendRow(6.0f);
-					std::string blendList;
-					for (const auto& p : g_rmPresets) {
-						blendList.append(p.name).push_back('\0');
-					}
-					if (g_rmBlendIdx < 0 || static_cast<std::size_t>(g_rmBlendIdx) >= g_rmPresets.size()) {
-						g_rmBlendIdx = 0;
-					}
-					const float cbW = std::min(165.0f, paneAvailW * 0.42f);
-					blendRow.Next(cbW);
-					if (auto fn = smf::GetAPI().igSetNextItemWidth) fn(cbW);
-					smf::Combo(Tr("rm.blend_title"), &g_rmBlendIdx, blendList.c_str());
-					const float slW = std::min(96.0f, paneAvailW * 0.24f);
-					blendRow.Next(slW);
-					if (auto fn = smf::GetAPI().igSetNextItemWidth) fn(slW);
-					smf::SliderFloat("##rm_blend_alpha", &g_rmBlendAlpha, 0.05f, 1.0f, "%.2f");
-					const char* blendBtn = Tr("rm.blend_apply");
-					blendRow.Next(CalcButtonWidth(blendBtn));
-					if (smf::Button(blendBtn) && g_rmBlendIdx != g_rmSelectedIdx) {
-						BlendPresets(preset, g_rmPresets[static_cast<std::size_t>(g_rmBlendIdx)], g_rmBlendAlpha, g_rmCategoryFilter);
-						g_rmStatusText = "DNA Blend applied.";
-						g_rmStatusIsError = false;
-						g_rmStatusIsSuccess = true;
-					}
-					smf::Spacing();
-				}
-
-				{
-					WrapRow saveRow(8.0f);
-					const char* savePresetLbl = Tr("rm.save_preset");
-					saveRow.Next(CalcButtonWidth(savePresetLbl));
+			// Compact classic-UI peek mode so the user can toggle back to Skyrim's native sliders anytime
+			if (g_rmClassicPeek) {
+				smf::SetNextWindowPos(ImVec2(vpX + 12.0f, vpY + 12.0f), ImGuiCond_Always);
+				smf::SetNextWindowSize(ImVec2(360.0f, 52.0f), ImGuiCond_Always);
+				if (smf::Begin("##AetheriumNextGenRaceMenuPeek", nullptr, dockFlags)) {
+					smf::TextColored(acc, "AETHERIUM");
+					smf::SameLine(0.0f, 10.0f);
 					DrawAccentButtonColor(true);
-					if (smf::Button(savePresetLbl)) {
-						std::string err;
-						if (SavePresetAtomic(preset, preset.filePath, err)) {
-							g_rmStatusText = std::string(Tr("rm.saved_ok")) + DisplayPath(preset.filePath.filename());
-							g_rmStatusIsError = false;
-							g_rmStatusIsSuccess = true;
-						} else {
-							g_rmStatusText = std::string(Tr("rm.saved_err")) + err;
-							g_rmStatusIsError = true;
-							g_rmStatusIsSuccess = false;
-						}
+					if (smf::Button(Tr("rm.open_nextgen"), ImVec2(-1.0f, 30.0f))) {
+						g_rmClassicPeek = false;
 					}
 					PopAccentButtonColor(true);
-					const char* saveActiveLbl = Tr("rm.save_active");
-					saveRow.Next(CalcButtonWidth(saveActiveLbl));
-					if (smf::Button(saveActiveLbl)) {
-						const std::filesystem::path outPath =
-							g_dataDir / L"SKSE" / L"Plugins" / L"CharGen" / L"Presets" / L"Aetherium_Active.jslot";
-						std::string err;
-						if (SavePresetAtomic(preset, outPath, err)) {
-							g_rmStatusText = std::string(Tr("rm.saved_ok")) + "Aetherium_Active.jslot";
-							g_rmStatusIsError = false;
-							g_rmStatusIsSuccess = true;
-						} else {
-							g_rmStatusText = std::string(Tr("rm.saved_err")) + err;
-							g_rmStatusIsError = true;
-							g_rmStatusIsSuccess = false;
-						}
-					}
 				}
-				if (!g_rmStatusText.empty()) {
-					TextColoredWrapped(g_rmStatusIsError ? critCol : (g_rmStatusIsSuccess ? okCol : mutedText),
-						"%s", g_rmStatusText.c_str());
-				}
-			};
-
-			// Column 2 (Center) on wide 3-column desktop viewports
-			if (threeCol) {
-				const bool centerOpen = smf::BeginChild("##rm_center_pane", ImVec2(centerW, 0.0f), ImGuiChildFlags_Border);
-				if (centerOpen) {
-					if (g_rmSelectedIdx < 0 || static_cast<std::size_t>(g_rmSelectedIdx) >= g_rmPresets.size()) {
-						smf::Spacing();
-						TextColoredWrapped(mutedText, "%s", Tr("rm.select_preset"));
-					} else {
-						const float cAvail = std::max(260.0f, smf::GetContentRegionAvail().x);
-						drawStudioViewportAndDock(g_rmPresets[static_cast<std::size_t>(g_rmSelectedIdx)], cAvail, 320.0f);
-					}
-				}
-				smf::EndChild();
-				smf::SameLine(0.0f, 10.0f);
+				smf::End();
+				return;
 			}
 
-			// Right/Bottom Pane — Character Customizer (Morphs, Hair RGB, Swatches & Scale Tools)
-			const bool rightOpen = smf::BeginChild("##rm_right_pane", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Border);
-			if (rightOpen) {
-				if (g_rmSelectedIdx < 0 || static_cast<std::size_t>(g_rmSelectedIdx) >= g_rmPresets.size()) {
-					smf::Spacing();
-					TextColoredWrapped(mutedText, "%s", Tr("rm.select_preset"));
-				} else {
-					RaceMenuPreset& preset = g_rmPresets[static_cast<std::size_t>(g_rmSelectedIdx)];
-					const float rAvail = std::max(240.0f, smf::GetContentRegionAvail().x);
+			// Left Dock Window (covers old RaceMenu slider list, leaving center 3D character 100% unobstructed)
+			const float dockW = std::clamp(vpW * 0.31f, 440.0f, 600.0f);
+			const float dockH = std::max(400.0f, vpH - 24.0f);
+			smf::SetNextWindowPos(ImVec2(vpX + 12.0f, vpY + 12.0f), ImGuiCond_Always);
+			smf::SetNextWindowSize(ImVec2(dockW, dockH), ImGuiCond_Always);
 
-					if (!threeCol) {
-						drawStudioViewportAndDock(preset, rAvail, 216.0f);
-						smf::Spacing();
-						smf::Separator();
-						smf::Spacing();
-					}
+			if (smf::Begin("##AetheriumNextGenRaceMenu", nullptr, dockFlags)) {
+				const float innerW = std::max(280.0f, smf::GetContentRegionAvail().x);
+				const char* peekLbl = Tr("rm.classic_peek");
+				const float peekW = std::max(96.0f, CalcButtonWidth(peekLbl));
+				const ImVec2 hPos = smf::GetCursorScreenPos();
+				ImDrawList* hdl = smf::GetWindowDrawList();
+				const ImVec4 skeeStateCol = (!g_rmHealth.skeeFound || g_rmHealth.pendingFixes > (g_rmHealth.nogginConflict ? 1 : 0))
+					? warnCol : okCol;
+				smf::DrawListAddRectFilled(hdl, hPos, ImVec2(hPos.x + innerW, hPos.y + 44.0f),
+					smf::ColorU32(0.065f, 0.082f, 0.115f, 0.94f), 8.0f);
+				smf::DrawListAddRect(hdl, hPos, ImVec2(hPos.x + innerW, hPos.y + 44.0f),
+					smf::ColorU32(acc.x, acc.y, acc.z, 0.48f), 8.0f, ImDrawFlags_None, 1.0f);
+				DrawLabel(ImVec2(hPos.x + 12.0f, hPos.y + 6.0f), snow,
+					FitTextToWidth(Tr("rm.hook_title"), std::max(120.0f, innerW - peekW - 30.0f)).c_str());
+				const char* skeeTxt = !g_rmHealth.skeeFound
+					? Tr("rm.skee_missing")
+					: (g_rmHealth.pendingFixes == 0 ? Tr("rm.skee_ok") : Tr("rm.noggin_conflict"));
+				DrawLabel(ImVec2(hPos.x + 12.0f, hPos.y + 24.0f), skeeStateCol,
+					FitTextToWidth(skeeTxt, std::max(120.0f, innerW - peekW - 30.0f)).c_str());
 
-					// Hair Color RGB editor + Weight slider
-					{
-						float col[4] = {0.0f, 0.0f, 0.0f, 1.0f};
-						ExtractHairRgb(preset.hairColor, col[0], col[1], col[2]);
-						const bool pairSliders = (rAvail > 640.0f);
+				const ImVec2 hLocal = smf::GetCursorPos();
+				smf::SetCursorPos(ImVec2(hLocal.x + innerW - peekW - 8.0f, hLocal.y + 8.0f));
+				if (smf::Button(peekLbl, ImVec2(peekW, 28.0f))) {
+					g_rmClassicPeek = true;
+				}
+				smf::SetCursorPos(ImVec2(hLocal.x, hLocal.y + 50.0f));
+
+				if (smf::BeginTabBar("##rm_hook_tabs")) {
+					// TAB 1: Presets
+					if (smf::BeginTabItem(Tr("rm.tab_presets"))) {
+						const float paneW = std::max(240.0f, smf::GetContentRegionAvail().x);
+						const char* rescanLbl = Tr("rm.rescan");
+						const float rescanW = std::max(82.0f, CalcButtonWidth(rescanLbl));
 						if (auto fn = smf::GetAPI().igSetNextItemWidth) {
-							fn(pairSliders ? std::min(210.0f, rAvail * 0.36f) : std::max(140.0f, rAvail * 0.62f));
+							fn(std::max(110.0f, paneW - rescanW - 8.0f));
 						}
-						if (smf::ColorEdit4(Tr("rm.hair_color"), col, ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_DisplayRGB)) {
-							preset.hairColor = PackHairRgb(col[0], col[1], col[2]);
+						smf::InputTextWithHint("##rmh_preset_search", Tr("rm.search_presets"), g_rmPresetSearch, sizeof(g_rmPresetSearch));
+						smf::SameLine(0.0f, 6.0f);
+						if (smf::Button(rescanLbl, ImVec2(rescanW, 0.0f))) {
+							RefreshRaceMenuLocked();
+							g_rmStatusText.clear();
 						}
-						if (pairSliders) {
-							smf::SameLine(0.0f, 14.0f);
-						}
-						if (auto fn = smf::GetAPI().igSetNextItemWidth) {
-							fn(pairSliders ? std::min(220.0f, rAvail * 0.34f) : std::max(140.0f, rAvail * 0.62f));
-						}
-						float weightF = static_cast<float>(preset.weight);
-						if (smf::SliderFloat(Tr("rm.weight"), &weightF, 0.0f, 100.0f, "%.1f")) {
-							preset.weight = static_cast<double>(weightF);
-						}
-					}
 
-					// 10 Clickable Next-Gen Hair Swatches
-					{
-						struct Swatch { const char* name; std::uint8_t r, g, b; };
-						static constexpr std::array<Swatch, 10> kHairSwatches = {{
-							{ "Platinum",    236, 232, 224 },
-							{ "Raven",        28,  26,  32 },
-							{ "Auburn",      146,  62,  38 },
-							{ "Obsidian",     18,  22,  32 },
-							{ "Silver-Blue", 168, 194, 224 },
-							{ "Copper",      188,  98,  48 },
-							{ "Honey",       212, 174, 112 },
-							{ "Rose Gold",   216, 152, 146 },
-							{ "Ash Brown",   112,  92,  78 },
-							{ "Crimson",     158,  34,  42 }
-						}};
-						WrapRow swRow(5.0f);
-						swRow.Next(MeasureLabel(Tr("rm.swatches")));
-						smf::TextColored(mutedText, "%s", Tr("rm.swatches"));
-						for (std::size_t si = 0; si < kHairSwatches.size(); ++si) {
-							const auto& sw = kHairSwatches[si];
-							swRow.Next(24.0f);
-							smf::PushID(sw.name);
-							const ImVec2 sp = smf::GetCursorScreenPos();
-							const bool hit = smf::InvisibleButton("##sw", ImVec2(22.0f, 22.0f));
+						// Live Preset Library Telemetry
+						{
+							std::size_t smpCount = 0;
+							std::size_t bodyModCount = 0;
+							for (const auto& p : g_rmPresets) {
+								if (p.hasSmpHair) ++smpCount;
+								if (p.bodyType.find("UBE") != std::string::npos || p.bodyType.find("3BA") != std::string::npos) {
+									++bodyModCount;
+								}
+							}
+							char statsBuf[160]{};
+							std::snprintf(statsBuf, sizeof(statsBuf), LocalFormat("rm.library_stats", "%zu%zu%zu"),
+								g_rmPresets.size(), smpCount, bodyModCount);
+							const ImVec2 pillPos = smf::GetCursorScreenPos();
 							ImDrawList* dl = smf::GetWindowDrawList();
-							smf::DrawListAddCircleFilled(dl, ImVec2(sp.x + 11.0f, sp.y + 11.0f), 9.0f,
-								smf::ColorU32(sw.r / 255.0f, sw.g / 255.0f, sw.b / 255.0f, 1.0f), 14);
-							smf::DrawListAddCircle(dl, ImVec2(sp.x + 11.0f, sp.y + 11.0f), 9.5f,
-								smf::IsItemHovered() ? smf::ColorU32(acc) : smf::ColorU32(1.0f, 1.0f, 1.0f, 0.35f), 14, 1.2f);
-							if (hit) {
-								SetHairColorRgb(preset, sw.r, sw.g, sw.b);
-							}
-							if (smf::IsItemHovered()) {
-								smf::SetTooltip("%s", sw.name);
-							}
-							smf::PopID();
+							const std::string statsFit = FitTextToWidth(statsBuf, std::max(60.0f, paneW - 16.0f));
+							const ImVec2 statsSz = MeasureSize(statsFit.c_str(), true);
+							const float pillH = std::max(22.0f, statsSz.y + 6.0f);
+							smf::DrawListAddRectFilled(dl, pillPos, ImVec2(pillPos.x + paneW, pillPos.y + pillH),
+								smf::ColorU32(0.14f, 0.18f, 0.25f, 0.72f), 5.0f);
+							smf::DrawListAddRect(dl, pillPos, ImVec2(pillPos.x + paneW, pillPos.y + pillH),
+								smf::ColorU32(acc.x, acc.y, acc.z, 0.30f), 5.0f, ImDrawFlags_None, 1.0f);
+							DrawLabel(ImVec2(pillPos.x + 8.0f, pillPos.y + (pillH - statsSz.y) * 0.5f), mutedText, statsFit.c_str());
+							smf::Dummy(ImVec2(paneW, pillH + 2.0f));
 						}
+
+						// Preset cards scrollable grid
+						const float gridH = std::max(180.0f, smf::GetContentRegionAvail().y - 168.0f);
+						if (smf::BeginChild("##rmh_preset_grid", ImVec2(0.0f, gridH), ImGuiChildFlags_Border)) {
+							const std::string presetQuery = ToLowerAscii(g_rmPresetSearch);
+							std::vector<int> filteredIdx;
+							for (std::size_t i = 0; i < g_rmPresets.size(); ++i) {
+								if (presetQuery.empty() ||
+								    ContainsCI(g_rmPresets[i].name, presetQuery) ||
+								    ContainsCI(g_rmPresets[i].bodyType, presetQuery) ||
+								    ContainsCI(g_rmPresets[i].hairTypeLabel, presetQuery)) {
+									filteredIdx.push_back(static_cast<int>(i));
+								}
+							}
+							if (g_rmPresets.empty()) {
+								TextColoredWrapped(warnCol, "%s", Tr("rm.no_presets"));
+								smf::TextWrapped("%s", Tr("rm.no_presets_hint"));
+							} else if (filteredIdx.empty()) {
+								TextColoredWrapped(mutedText, "%s", Tr("hub.no_matches"));
+							} else {
+								const float cardGap = 8.0f;
+								const float gW = std::max(200.0f, smf::GetContentRegionAvail().x);
+								const int cols = (gW >= 340.0f) ? 2 : 1;
+								const float cardW = (cols == 2) ? (gW - cardGap) * 0.5f : gW;
+								const float portraitH = std::clamp(cardW * 0.62f, 84.0f, 122.0f);
+								const float cardLineH = std::max(18.0f, MeasureSize("Ag", true).y);
+								const float cardH = portraitH + 7.0f + cardLineH + 4.0f + cardLineH + 10.0f;
+
+								for (std::size_t k = 0; k < filteredIdx.size(); ++k) {
+									const int idx = filteredIdx[k];
+									const RaceMenuPreset& preset = g_rmPresets[static_cast<std::size_t>(idx)];
+									const bool isSelected = (idx == g_rmSelectedIdx);
+									if (cols == 2 && (k % 2 == 1)) smf::SameLine(0.0f, cardGap);
+									smf::PushID(preset.name.c_str());
+									const ImVec2 cStart = smf::GetCursorScreenPos();
+									const ImVec2 cEnd(cStart.x + cardW, cStart.y + cardH);
+									const bool clicked = smf::InvisibleButton("##rmh_card", ImVec2(cardW, cardH));
+									const bool hovered = smf::IsItemHovered();
+									ImDrawList* dl = smf::GetWindowDrawList();
+									const ImU32 cardBg = isSelected
+										? smf::ColorU32(acc.x, acc.y, acc.z, 0.16f)
+										: (hovered ? smf::ColorU32(0.14f, 0.17f, 0.23f, 0.94f) : smf::ColorU32(0.08f, 0.10f, 0.14f, 0.90f));
+									const ImU32 cardBorder = isSelected
+										? smf::ColorU32(0.95f, 0.78f, 0.34f, 0.98f)
+										: (hovered ? smf::ColorU32(acc.x, acc.y, acc.z, 0.65f) : smf::ColorU32(1.0f, 1.0f, 1.0f, 0.12f));
+									smf::DrawListAddRectFilled(dl, cStart, cEnd, cardBg, 8.0f);
+									DrawProceduralPortrait(dl, ImVec2(cStart.x + 4.0f, cStart.y + 4.0f), ImVec2(cEnd.x - 4.0f, cStart.y + portraitH), preset);
+									const float pw = DrawCenteredPill(dl, ImVec2(cStart.x + 8.0f, cStart.y + 18.0f), false, cStart.y + 18.0f,
+										preset.hairTypeLabel.c_str(), preset.hasSmpHair ? smpCol : mutedText, 0.30f, 0.82f, 6.0f, 2.0f, 28.0f, 6.0f);
+									const char* bodyLbl = preset.bodyType == "3BA/CBBE" ? "3BA" : preset.bodyType.c_str();
+									const ImVec4 bCol = (preset.bodyType == "UBE")
+										? ImVec4(0.95f, 0.72f, 0.36f, 1.0f)
+										: ((preset.bodyType == "3BA/CBBE" || preset.bodyType == "BHUNP") ? ImVec4(0.92f, 0.56f, 0.76f, 1.0f) : mutedText);
+									if (cEnd.x - 8.0f - (MeasureLabel(bodyLbl) + 12.0f) > cStart.x + 8.0f + pw + 6.0f) {
+										DrawCenteredPill(dl, ImVec2(cEnd.x - 8.0f, cStart.y + 18.0f), true, cStart.y + 18.0f, bodyLbl, bCol, 0.30f, 0.82f, 6.0f, 2.0f, 28.0f, 6.0f);
+									}
+									float hr = 0.0f, hg = 0.0f, hb = 0.0f;
+									ExtractHairRgb(preset.hairColor, hr, hg, hb);
+									const float ty = cStart.y + portraitH + 7.0f;
+									smf::DrawListAddCircleFilled(dl, ImVec2(cStart.x + 12.0f, ty + cardLineH * 0.5f), 4.5f, smf::ColorU32(hr, hg, hb, 1.0f), 12);
+									DrawLabel(ImVec2(cStart.x + 21.0f, ty), isSelected ? ImVec4(0.98f, 0.84f, 0.42f, 1.0f) : snow,
+										FitTextToWidth(preset.name, std::max(36.0f, cardW - 30.0f)).c_str());
+									char cntBuf[64]{};
+									std::snprintf(cntBuf, sizeof(cntBuf), LocalFormat("rm.card_morphs", "%zu%zu"), preset.activeMorphs, preset.totalMorphs);
+									DrawLabel(ImVec2(cStart.x + 9.0f, ty + cardLineH + 4.0f), mutedText,
+										FitTextToWidth(cntBuf, std::max(36.0f, cardW - 18.0f)).c_str());
+									smf::DrawListAddRect(dl, cStart, cEnd, cardBorder, 8.0f, ImDrawFlags_None, isSelected ? 2.0f : 1.0f);
+									if (clicked) {
+										g_rmSelectedIdx = idx;
+										g_rmOriginalSnapshot = preset;
+										g_rmHasSnapshot = true;
+										g_rmVisibleLimit = 200;
+										g_rmActiveOnly = (preset.activeMorphs > 0);
+										g_rmStatusText.clear();
+									}
+									smf::PopID();
+								}
+							}
+						}
+						smf::EndChild();
+
+						smf::Spacing();
+						if (g_rmSelectedIdx >= 0 && static_cast<std::size_t>(g_rmSelectedIdx) < g_rmPresets.size()) {
+							RaceMenuPreset& preset = g_rmPresets[static_cast<std::size_t>(g_rmSelectedIdx)];
+							if (g_rmPresets.size() >= 2) {
+								WrapRow blendRow(6.0f);
+								std::string blendList;
+								for (const auto& p : g_rmPresets) blendList.append(p.name).push_back('\0');
+								if (g_rmBlendIdx < 0 || static_cast<std::size_t>(g_rmBlendIdx) >= g_rmPresets.size()) g_rmBlendIdx = 0;
+								const float cbW = std::min(160.0f, paneW * 0.36f);
+								blendRow.Next(cbW);
+								if (auto fn = smf::GetAPI().igSetNextItemWidth) fn(cbW);
+								smf::Combo("##rmh_blend_src", &g_rmBlendIdx, blendList.c_str());
+								const float slW = std::min(92.0f, paneW * 0.22f);
+								blendRow.Next(slW);
+								if (auto fn = smf::GetAPI().igSetNextItemWidth) fn(slW);
+								smf::SliderFloat("##rmh_blend_alpha", &g_rmBlendAlpha, 0.05f, 1.0f, "%.2f");
+								const char* blendBtn = Tr("rm.blend_apply");
+								blendRow.Next(CalcButtonWidth(blendBtn));
+								if (smf::Button(blendBtn) && g_rmBlendIdx != g_rmSelectedIdx) {
+									BlendPresets(preset, g_rmPresets[static_cast<std::size_t>(g_rmBlendIdx)], g_rmBlendAlpha, g_rmCategoryFilter);
+									g_rmStatusText = Tr("rm.blend_ok");
+									g_rmStatusIsError = false;
+									g_rmStatusIsSuccess = true;
+								}
+							}
+							WrapRow saveRow(6.0f);
+							const char* saveLbl = Tr("rm.save_preset");
+							saveRow.Next(CalcButtonWidth(saveLbl));
+							DrawAccentButtonColor(true);
+							if (smf::Button(saveLbl)) {
+								std::string err;
+								if (SavePresetAtomic(preset, preset.filePath, err)) {
+									g_rmStatusText = std::string(Tr("rm.saved_ok")) + DisplayPath(preset.filePath.filename());
+									g_rmStatusIsError = false;
+									g_rmStatusIsSuccess = true;
+								} else {
+									g_rmStatusText = std::string(Tr("rm.saved_err")) + err;
+									g_rmStatusIsError = true;
+									g_rmStatusIsSuccess = false;
+								}
+							}
+							PopAccentButtonColor(true);
+							const char* saveActLbl = Tr("rm.save_active");
+							saveRow.Next(CalcButtonWidth(saveActLbl));
+							if (smf::Button(saveActLbl)) {
+								const std::filesystem::path outPath = g_dataDir / L"SKSE" / L"Plugins" / L"CharGen" / L"Presets" / L"Aetherium_Active.jslot";
+								std::string err;
+								if (SavePresetAtomic(preset, outPath, err)) {
+									g_rmStatusText = std::string(Tr("rm.saved_ok")) + "Aetherium_Active.jslot";
+									g_rmStatusIsError = false;
+									g_rmStatusIsSuccess = true;
+								} else {
+									g_rmStatusText = std::string(Tr("rm.saved_err")) + err;
+									g_rmStatusIsError = true;
+									g_rmStatusIsSuccess = false;
+								}
+							}
+							if (g_rmHasSnapshot && g_rmOriginalSnapshot.filePath == preset.filePath) {
+								const char* revLbl = Tr("rm.revert");
+								saveRow.Next(CalcButtonWidth(revLbl));
+								if (smf::Button(revLbl)) {
+									preset = g_rmOriginalSnapshot;
+									g_rmStatusText = Tr("rm.reverted_ok");
+									g_rmStatusIsError = false;
+									g_rmStatusIsSuccess = true;
+								}
+							}
+							// Save As / Clone Preset
+							const char* saveAsLbl = Tr("rm.save_as");
+							const float saBtnW = std::max(96.0f, CalcButtonWidth(saveAsLbl));
+							if (auto fn = smf::GetAPI().igSetNextItemWidth) fn(std::max(100.0f, paneW - saBtnW - 8.0f));
+							smf::InputTextWithHint("##rmh_save_as", Tr("rm.save_as_hint"), g_rmSaveAsName, sizeof(g_rmSaveAsName));
+							smf::SameLine(0.0f, 6.0f);
+							if (smf::Button(saveAsLbl, ImVec2(saBtnW, 0.0f))) {
+								const std::string stem = SanitizePresetFileStem(g_rmSaveAsName);
+								if (stem.empty()) {
+									g_rmStatusText = Tr("rm.save_as_err_empty");
+									g_rmStatusIsError = true;
+									g_rmStatusIsSuccess = false;
+								} else {
+									const std::string fileName = stem + ".jslot";
+									const std::filesystem::path outPath = g_dataDir / L"SKSE" / L"Plugins" / L"CharGen" / L"Presets" / fileName;
+									std::string err;
+									if (SavePresetAtomic(preset, outPath, err)) {
+										g_rmSaveAsName[0] = '\0';
+										g_rmStatusText = std::string(Tr("rm.saved_ok")) + fileName;
+										g_rmStatusIsError = false;
+										g_rmStatusIsSuccess = true;
+										RefreshRaceMenuLocked();
+									} else {
+										g_rmStatusText = std::string(Tr("rm.saved_err")) + err;
+										g_rmStatusIsError = true;
+										g_rmStatusIsSuccess = false;
+									}
+								}
+							}
+							if (!g_rmStatusText.empty()) {
+								TextColoredWrapped(g_rmStatusIsError ? critCol : (g_rmStatusIsSuccess ? okCol : mutedText), "%s", g_rmStatusText.c_str());
+							}
+						}
+						smf::EndTabItem();
 					}
 
-					smf::Spacing();
-					{
-						WrapRow toolRow(6.0f);
-						const char* upLbl = Tr("rm.scale_up");
-						const char* dnLbl = Tr("rm.scale_down");
-						const char* rstLbl = Tr("rm.reset_cat");
-						const char* revLbl = Tr("rm.revert");
-						toolRow.Next(CalcButtonWidth(upLbl));
-						if (smf::Button(upLbl)) { ApplyArchetypeScale(preset, g_rmCategoryFilter, 1.10); }
-						toolRow.Next(CalcButtonWidth(dnLbl));
-						if (smf::Button(dnLbl)) { ApplyArchetypeScale(preset, g_rmCategoryFilter, 0.85); }
-						toolRow.Next(CalcButtonWidth(rstLbl));
-						if (smf::Button(rstLbl)) { ResetCategoryMorphs(preset, g_rmCategoryFilter); }
-						if (g_rmHasSnapshot && g_rmOriginalSnapshot.filePath == preset.filePath) {
-							toolRow.Next(CalcButtonWidth(revLbl));
-							if (smf::Button(revLbl)) {
-								preset = g_rmOriginalSnapshot;
-								g_rmStatusText = "Reverted to original snapshot.";
-								g_rmStatusIsError = false;
-								g_rmStatusIsSuccess = true;
+					// TAB 2: Morphs & Hair
+					if (smf::BeginTabItem(Tr("rm.tab_morphs"))) {
+						if (g_rmSelectedIdx < 0 || static_cast<std::size_t>(g_rmSelectedIdx) >= g_rmPresets.size()) {
+							TextColoredWrapped(mutedText, "%s", Tr("rm.select_preset"));
+						} else {
+							const float rAvail = std::max(240.0f, smf::GetContentRegionAvail().x);
+							RaceMenuPreset& preset = g_rmPresets[static_cast<std::size_t>(g_rmSelectedIdx)];
+
+							float col[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+							ExtractHairRgb(preset.hairColor, col[0], col[1], col[2]);
+							if (auto fn = smf::GetAPI().igSetNextItemWidth) fn(std::max(140.0f, rAvail * 0.62f));
+							if (smf::ColorEdit4(Tr("rm.hair_color"), col, ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_DisplayRGB)) {
+								preset.hairColor = PackHairRgb(col[0], col[1], col[2]);
 							}
-						}
-					}
+							if (auto fn = smf::GetAPI().igSetNextItemWidth) fn(std::max(140.0f, rAvail * 0.62f));
+							float weightF = static_cast<float>(preset.weight);
+							if (smf::SliderFloat(Tr("rm.weight"), &weightF, 0.0f, 100.0f, "%.1f")) {
+								preset.weight = static_cast<double>(weightF);
+							}
 
-					smf::Spacing();
-					smf::Separator();
-					smf::Spacing();
+							struct Swatch { const char* name; std::uint8_t r, g, b; };
+							static constexpr std::array<Swatch, 10> kHairSwatches = {{
+								{ "Platinum", 236, 232, 224 }, { "Raven", 28, 26, 32 },
+								{ "Auburn", 146, 62, 38 }, { "Obsidian", 18, 22, 32 },
+								{ "Silver-Blue", 168, 194, 224 }, { "Copper", 188, 98, 48 },
+								{ "Honey", 212, 174, 112 }, { "Rose Gold", 216, 152, 146 },
+								{ "Ash Brown", 112, 92, 78 }, { "Crimson", 158, 34, 42 }
+							}};
+							WrapRow swRow(5.0f);
+							swRow.Next(MeasureLabel(Tr("rm.swatches")));
+							smf::TextColored(mutedText, "%s", Tr("rm.swatches"));
+							for (std::size_t si = 0; si < kHairSwatches.size(); ++si) {
+								const auto& sw = kHairSwatches[si];
+								swRow.Next(24.0f);
+								smf::PushID(sw.name);
+								const ImVec2 sp = smf::GetCursorScreenPos();
+								const bool hit = smf::InvisibleButton("##sw", ImVec2(22.0f, 22.0f));
+								ImDrawList* dl = smf::GetWindowDrawList();
+								smf::DrawListAddCircleFilled(dl, ImVec2(sp.x + 11.0f, sp.y + 11.0f), 9.0f,
+									smf::ColorU32(sw.r / 255.0f, sw.g / 255.0f, sw.b / 255.0f, 1.0f), 14);
+								smf::DrawListAddCircle(dl, ImVec2(sp.x + 11.0f, sp.y + 11.0f), 9.5f,
+									smf::IsItemHovered() ? smf::ColorU32(acc) : smf::ColorU32(1.0f, 1.0f, 1.0f, 0.35f), 14, 1.2f);
+								if (hit) SetHairColorRgb(preset, sw.r, sw.g, sw.b);
+								if (smf::IsItemHovered()) smf::SetTooltip("%s", sw.name);
+								smf::PopID();
+							}
 
-					// All 7 Category Pills wrapped cleanly across rows
-					{
-						WrapRow catRow(6.0f);
-						const char* allCatLbl = Tr("rm.all_categories");
-						catRow.Next(CalcIconPillWidth(allCatLbl));
-						if (DrawIconPillButton("##rm_cat_all", allCatLbl, IconId::Other, acc, g_rmCategoryFilter == -1)) {
-							g_rmCategoryFilter = -1;
-							g_rmVisibleLimit = 200;
-						}
-						static constexpr std::array<MorphCategory, 6> kMorphCats = {
-							MorphCategory::Body,
-							MorphCategory::Face,
-							MorphCategory::HairSMP,
-							MorphCategory::EyesBrows,
-							MorphCategory::MakeupOverlays,
-							MorphCategory::Other
-						};
-						for (std::size_t ci = 0; ci < kMorphCats.size(); ++ci) {
-							const MorphCategory cat = kMorphCats[ci];
-							const char* catLbl = MorphCategoryLabel(cat, de);
-							catRow.Next(CalcIconPillWidth(catLbl));
-							char pid[32]{};
-							std::snprintf(pid, sizeof(pid), "##rm_cat_%zu", ci);
-							if (DrawIconPillButton(pid, catLbl, IconId::Palette, MorphCategoryColor(cat),
-								g_rmCategoryFilter == static_cast<int>(cat))) {
-								g_rmCategoryFilter = static_cast<int>(cat);
+							WrapRow toolRow(6.0f);
+							const char* upLbl = Tr("rm.scale_up");
+							const char* dnLbl = Tr("rm.scale_down");
+							const char* rstLbl = Tr("rm.reset_cat");
+							toolRow.Next(CalcButtonWidth(upLbl));
+							if (smf::Button(upLbl)) ApplyArchetypeScale(preset, g_rmCategoryFilter, 1.10);
+							toolRow.Next(CalcButtonWidth(dnLbl));
+							if (smf::Button(dnLbl)) ApplyArchetypeScale(preset, g_rmCategoryFilter, 0.85);
+							toolRow.Next(CalcButtonWidth(rstLbl));
+							if (smf::Button(rstLbl)) ResetCategoryMorphs(preset, g_rmCategoryFilter);
+
+							smf::Separator();
+							WrapRow catRow(6.0f);
+							const char* allCatLbl = Tr("rm.all_categories");
+							catRow.Next(CalcIconPillWidth(allCatLbl));
+							if (DrawIconPillButton("##rmh_cat_all", allCatLbl, IconId::Other, acc, g_rmCategoryFilter == -1)) {
+								g_rmCategoryFilter = -1;
 								g_rmVisibleLimit = 200;
 							}
-						}
-					}
-
-					smf::Spacing();
-					{
-						const char* activeOnlyLbl = Tr("rm.active_only");
-						const float cbW = CalcCheckboxWidth(activeOnlyLbl);
-						const bool stackFilter = (rAvail < cbW + 170.0f);
-						if (smf::Checkbox(activeOnlyLbl, &g_rmActiveOnly)) {
-							g_rmVisibleLimit = 200;
-						}
-						if (!stackFilter) {
-							smf::SameLine(0.0f, 12.0f);
-						}
-						if (auto fn = smf::GetAPI().igSetNextItemWidth) {
-							fn(stackFilter ? rAvail : std::max(140.0f, smf::GetContentRegionAvail().x));
-						}
-						if (smf::InputTextWithHint("##rm_morph_search", Tr("rm.search_morphs"), g_rmMorphSearch, sizeof(g_rmMorphSearch))) {
-							g_rmVisibleLimit = 200;
-						}
-					}
-
-					smf::Separator();
-
-					// Scrollable Morph Slider List (paginated cap keeps 60 FPS on 1,500+ morph presets)
-					const auto matches = FilterMorphs(preset, g_rmCategoryFilter, g_rmActiveOnly, g_rmMorphSearch);
-					const bool morphListOpen = smf::BeginChild("##rm_morph_list", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None);
-					if (morphListOpen) {
-						if (matches.empty()) {
-							smf::Spacing();
-							TextColoredWrapped(mutedText, "%s", Tr("rm.no_morphs_match"));
-						} else {
-							const std::size_t renderCount = std::min(matches.size(), g_rmVisibleLimit);
-							bool statsDirty = false;
-							for (std::size_t mi = 0; mi < renderCount; ++mi) {
-								const std::size_t morphIdx = matches[mi];
-								MorphEntry& m = preset.bodyMorphs[morphIdx];
-								const ImVec4 catCol = MorphCategoryColor(m.category);
-
-								std::size_t keyIdx = 0;
-								double bestAbs = 0.0;
-								if (!m.keys.empty()) {
-									bestAbs = std::fabs(m.keys[0].value);
-									for (std::size_t ki = 1; ki < m.keys.size(); ++ki) {
-										const double cur = std::fabs(m.keys[ki].value);
-										if (cur > bestAbs) {
-											bestAbs = cur;
-											keyIdx = ki;
-										}
-									}
+							static constexpr std::array<MorphCategory, 6> kMorphCats = {
+								MorphCategory::Body, MorphCategory::Face, MorphCategory::HairSMP,
+								MorphCategory::EyesBrows, MorphCategory::MakeupOverlays, MorphCategory::Other
+							};
+							for (std::size_t ci = 0; ci < kMorphCats.size(); ++ci) {
+								const MorphCategory cat = kMorphCats[ci];
+								const char* catLbl = MorphCategoryLabel(cat, de);
+								catRow.Next(CalcIconPillWidth(catLbl));
+								char pid[32]{};
+								std::snprintf(pid, sizeof(pid), "##rmh_cat_%zu", ci);
+								if (DrawIconPillButton(pid, catLbl, IconId::Palette, MorphCategoryColor(cat),
+									g_rmCategoryFilter == static_cast<int>(cat))) {
+									g_rmCategoryFilter = static_cast<int>(cat);
+									g_rmVisibleLimit = 200;
 								}
+							}
+							const char* activeOnlyLbl = Tr("rm.active_only");
+							if (smf::Checkbox(activeOnlyLbl, &g_rmActiveOnly)) g_rmVisibleLimit = 200;
+							smf::SameLine(0.0f, 10.0f);
+							if (auto fn = smf::GetAPI().igSetNextItemWidth) fn(std::max(120.0f, smf::GetContentRegionAvail().x));
+							if (smf::InputTextWithHint("##rmh_morph_search", Tr("rm.search_morphs"), g_rmMorphSearch, sizeof(g_rmMorphSearch))) {
+								g_rmVisibleLimit = 200;
+							}
+							smf::Separator();
 
-								smf::PushID(m.name.c_str());
-								char rowId[32]{};
-								std::snprintf(rowId, sizeof(rowId), "%zu", morphIdx);
-								smf::PushID(rowId);
-
-								const float rowW = std::max(200.0f, smf::GetContentRegionAvail().x);
-								const std::string friendly = FormatMorphDisplayName(m.name);
-								const bool isAct = m.IsActive();
-								const std::string catTag = "[" + std::string(MorphCategoryLabel(m.category, de)) + "]";
-								WrapRow lblRow(8.0f);
-								const std::string fitFriendly = FitTextToWidth(friendly, std::max(80.0f, rowW - 12.0f));
-								lblRow.Next(MeasureLabel(fitFriendly.c_str()));
-								smf::TextColored(isAct ? snow : mutedText, "%s", fitFriendly.c_str());
-								lblRow.Next(MeasureLabel(catTag.c_str()));
-								smf::TextColored(catCol, "%s", catTag.c_str());
-
-								const float rstW = std::max(34.0f, CalcButtonWidth("0##rst"));
-								const float sliderW = std::max(110.0f, rowW - rstW - 8.0f);
-								if (auto fn = smf::GetAPI().igSetNextItemWidth) {
-									fn(sliderW);
-								}
-								if (!m.keys.empty()) {
-									float val = static_cast<float>(m.keys[keyIdx].value);
-									const float minV = std::min(-1.5f, val);
-									const float maxV = std::max(2.0f, val);
-									if (smf::SliderFloat("##mv", &val, minV, maxV, "%.3f")) {
-										m.keys[keyIdx].value = static_cast<double>(val);
-										statsDirty = true;
-									}
-									smf::SameLine(0.0f, 6.0f);
-									if (smf::Button("0##rst", ImVec2(rstW, 0.0f))) {
-										for (auto& k : m.keys) {
-											k.value = 0.0;
-										}
-										statsDirty = true;
-									}
+							const auto matches = FilterMorphs(preset, g_rmCategoryFilter, g_rmActiveOnly, g_rmMorphSearch);
+							if (smf::BeginChild("##rmh_morph_list", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None)) {
+								if (matches.empty()) {
+									TextColoredWrapped(mutedText, "%s", Tr("rm.no_morphs_match"));
 								} else {
-									float zero = 0.0f;
-									if (smf::SliderFloat("##mv", &zero, -1.5f, 2.0f, "%.3f")) {
-										m.keys.push_back(MorphKey{"RaceMenu", static_cast<double>(zero)});
-										statsDirty = true;
+									const std::size_t renderCount = std::min(matches.size(), g_rmVisibleLimit);
+									bool statsDirty = false;
+									for (std::size_t mi = 0; mi < renderCount; ++mi) {
+										const std::size_t morphIdx = matches[mi];
+										MorphEntry& m = preset.bodyMorphs[morphIdx];
+										std::size_t keyIdx = 0;
+										double bestAbs = 0.0;
+										if (!m.keys.empty()) {
+											bestAbs = std::fabs(m.keys[0].value);
+											for (std::size_t ki = 1; ki < m.keys.size(); ++ki) {
+												const double cur = std::fabs(m.keys[ki].value);
+												if (cur > bestAbs) { bestAbs = cur; keyIdx = ki; }
+											}
+										}
+										smf::PushID(m.name.c_str());
+										char rowId[32]{};
+										std::snprintf(rowId, sizeof(rowId), "%zu", morphIdx);
+										smf::PushID(rowId);
+										const float rowW = std::max(200.0f, smf::GetContentRegionAvail().x);
+										smf::TextColored(m.IsActive() ? snow : mutedText, "%s",
+											FitTextToWidth(FormatMorphDisplayName(m.name), std::max(80.0f, rowW - 12.0f)).c_str());
+										const float rstW = std::max(34.0f, CalcButtonWidth("0##rst"));
+										if (auto fn = smf::GetAPI().igSetNextItemWidth) fn(std::max(100.0f, rowW - rstW - 8.0f));
+										if (!m.keys.empty()) {
+											float val = static_cast<float>(m.keys[keyIdx].value);
+											if (smf::SliderFloat("##mv", &val, std::min(-1.5f, val), std::max(2.0f, val), "%.3f")) {
+												m.keys[keyIdx].value = static_cast<double>(val);
+												statsDirty = true;
+											}
+											smf::SameLine(0.0f, 6.0f);
+											if (smf::Button("0##rst", ImVec2(rstW, 0.0f))) {
+												for (auto& k : m.keys) k.value = 0.0;
+												statsDirty = true;
+											}
+										} else {
+											float zero = 0.0f;
+											if (smf::SliderFloat("##mv", &zero, -1.5f, 2.0f, "%.3f")) {
+												m.keys.push_back(MorphKey{"RaceMenu", static_cast<double>(zero)});
+												statsDirty = true;
+											}
+											smf::SameLine(0.0f, 6.0f);
+											smf::Button("0##rst", ImVec2(rstW, 0.0f));
+										}
+										smf::PopID();
+										smf::PopID();
 									}
-									smf::SameLine(0.0f, 6.0f);
-									smf::Button("0##rst", ImVec2(rstW, 0.0f));
+									if (statsDirty) RecomputePresetActiveCount(preset);
+									if (matches.size() > renderCount) {
+										char moreBuf[96]{};
+										std::snprintf(moreBuf, sizeof(moreBuf), LocalFormat("rm.show_more", "%zu"), matches.size() - renderCount);
+										if (smf::Button(moreBuf, ImVec2(-1.0f, 30.0f))) g_rmVisibleLimit += 200;
+									}
 								}
-
-								smf::Spacing();
-								smf::PopID();
-								smf::PopID();
 							}
+							smf::EndChild();
+						}
+						smf::EndTabItem();
+					}
 
-							if (statsDirty) {
-								RecomputePresetActiveCount(preset);
-							}
-
-							if (matches.size() > renderCount) {
-								const std::size_t rem = matches.size() - renderCount;
-								char moreBuf[96]{};
-								std::snprintf(moreBuf, sizeof(moreBuf), LocalFormat("rm.show_more", "%zu"), rem);
-								if (smf::Button(moreBuf, ImVec2(-1.0f, 30.0f))) {
-									g_rmVisibleLimit += 200;
+					// TAB 3: HeadParts & Hair Meshes
+					if (smf::BeginTabItem(Tr("rm.tab_headparts"))) {
+						if (g_rmSelectedIdx < 0 || static_cast<std::size_t>(g_rmSelectedIdx) >= g_rmPresets.size()) {
+							TextColoredWrapped(mutedText, "%s", Tr("rm.select_preset"));
+						} else {
+							const RaceMenuPreset& preset = g_rmPresets[static_cast<std::size_t>(g_rmSelectedIdx)];
+							const auto headParts = ClassifyHeadParts(preset);
+							if (smf::BeginChild("##rmh_hp_list", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None)) {
+								if (headParts.empty()) {
+									TextColoredWrapped(mutedText, "%s", Tr("rm.headparts_empty"));
+								} else {
+									const float hpAvailW = std::max(160.0f, smf::GetContentRegionAvail().x);
+									const float lineH = std::max(18.0f, MeasureSize("Ag", true).y);
+									for (std::size_t hpi = 0; hpi < headParts.size(); ++hpi) {
+										const auto& hp = headParts[hpi];
+										const ImVec2 hpPos = smf::GetCursorScreenPos();
+										char rowId[32]{};
+										std::snprintf(rowId, sizeof(rowId), "##rmh_hp_%zu", hpi);
+										smf::InvisibleButton(rowId, ImVec2(hpAvailW, lineH + 8.0f));
+										const bool hovered = smf::IsItemHovered();
+										ImDrawList* dl = smf::GetWindowDrawList();
+										if (hovered) {
+											smf::DrawListAddRectFilled(dl, hpPos, ImVec2(hpPos.x + hpAvailW, hpPos.y + lineH + 6.0f),
+												smf::ColorU32(acc.x, acc.y, acc.z, 0.12f), 4.0f);
+										}
+										const ImVec4 kindCol = (hp.kind == "Hair")
+											? smpCol
+											: ((hp.kind == "Head") ? ImVec4(0.88f, 0.72f, 0.42f, 1.0f)
+											: ((hp.kind == "Eyes" || hp.kind == "Brows") ? ImVec4(0.56f, 0.86f, 0.68f, 1.0f)
+											: ((hp.kind == "Mouth") ? ImVec4(0.92f, 0.56f, 0.62f, 1.0f) : mutedText)));
+										const float kw = DrawCenteredPill(dl, ImVec2(hpPos.x + 2.0f, hpPos.y + lineH * 0.5f + 2.0f), false,
+											hpPos.y + lineH * 0.5f + 2.0f, LocalizedHeadPartKind(hp.kind), kindCol, 0.22f, 0.78f, 6.0f, 1.5f, 46.0f, 6.0f);
+										float reservedRight = 4.0f;
+										if (hp.isSmp) {
+											reservedRight = DrawCenteredPill(dl, ImVec2(hpPos.x + hpAvailW - 4.0f, hpPos.y + lineH * 0.5f + 2.0f), true,
+												hpPos.y + lineH * 0.5f + 2.0f, "SMP", smpCol, 0.28f, 0.85f, 6.0f, 1.5f, 34.0f, 6.0f) + 12.0f;
+										}
+										DrawLabel(ImVec2(hpPos.x + kw + 10.0f, hpPos.y + 2.0f), snow,
+											FitTextToWidth(hp.displayName.empty() ? hp.rawName : hp.displayName,
+												std::max(40.0f, hpAvailW - kw - reservedRight - 14.0f)).c_str());
+										if (hovered && !hp.rawName.empty()) smf::SetTooltip("%s", hp.rawName.c_str());
+									}
 								}
+							}
+							smf::EndChild();
+						}
+						smf::EndTabItem();
+					}
+
+					// TAB 4: Setup Health
+					if (smf::BeginTabItem(Tr("rm.tab_setup"))) {
+						DrawAccentButtonColor(g_rmHealth.pendingFixes > 0 || g_rmHealth.nogginConflict);
+						if (smf::Button(Tr("rm.apply_nextgen"), ImVec2(-1.0f, 34.0f))) {
+							std::string summary;
+							const bool ok = ApplyNextGenRaceMenuPreset(g_dataDir, summary);
+							g_rmHealth = AnalyzeRaceMenuSetup(g_dataDir);
+							g_rmHealthLoaded = true;
+							g_rmHealthStatusText = summary;
+							g_rmHealthStatusIsError = !ok;
+							g_rmHealthStatusIsSuccess = ok;
+						}
+						PopAccentButtonColor(g_rmHealth.pendingFixes > 0 || g_rmHealth.nogginConflict);
+						if (!g_rmHealthStatusText.empty()) {
+							TextColoredWrapped(g_rmHealthStatusIsError ? critCol : (g_rmHealthStatusIsSuccess ? okCol : mutedText),
+								"%s", g_rmHealthStatusText.c_str());
+						}
+						smf::Spacing();
+						if (smf::BeginChild("##rmh_setup_list", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Border)) {
+							const float lineH = std::max(18.0f, MeasureSize("Ag", true).y);
+							for (std::size_t hi = 0; hi < g_rmHealth.items.size(); ++hi) {
+								const auto& item = g_rmHealth.items[hi];
+								const ImVec2 rowPos = smf::GetCursorScreenPos();
+								ImDrawList* dl = smf::GetWindowDrawList();
+								const float bw = DrawCenteredPill(dl, ImVec2(rowPos.x + 2.0f, rowPos.y + lineH * 0.5f), false,
+									rowPos.y + lineH * 0.5f, item.ok ? Tr("rm.health_ok") : Tr("rm.health_fix"),
+									item.ok ? okCol : warnCol, 0.22f, 0.78f, 6.0f, 2.0f, 38.0f, 6.0f);
+								smf::Dummy(ImVec2(bw + 10.0f, lineH));
+								smf::SameLine(0.0f, 4.0f);
+								smf::TextColored(snow, "%s", item.key.c_str());
+								smf::SameLine(0.0f, 8.0f);
+								smf::TextColored(item.ok ? mutedText : warnCol, "%s -> %s",
+									item.current.empty() ? "-" : item.current.c_str(),
+									item.recommended.empty() ? "-" : item.recommended.c_str());
+								if (!item.reason.empty()) TextColoredWrapped(mutedText, "%s", item.reason.c_str());
+								if (hi + 1 < g_rmHealth.items.size()) smf::Separator();
 							}
 						}
+						smf::EndChild();
+						smf::EndTabItem();
 					}
-					smf::EndChild();
+					smf::EndTabBar();
 				}
 			}
-			smf::EndChild();
+			smf::End();
+
+			// Right Compact Floating Summary Card (real telemetry + controls hint)
+			smf::SetNextWindowPos(ImVec2(vpX + vpW - 332.0f, vpY + 12.0f), ImGuiCond_Always);
+			smf::SetNextWindowSize(ImVec2(320.0f, 0.0f), ImGuiCond_Always);
+			if (smf::Begin("##AetheriumNextGenRMCard", nullptr, dockFlags | ImGuiWindowFlags_AlwaysAutoResize)) {
+				smf::TextColored(acc, "Aetherium // v3.9.0");
+				if (g_rmSelectedIdx >= 0 && static_cast<std::size_t>(g_rmSelectedIdx) < g_rmPresets.size()) {
+					const RaceMenuPreset& p = g_rmPresets[static_cast<std::size_t>(g_rmSelectedIdx)];
+					const StudioViewportMetrics m = ComputeViewportMetrics(p);
+					smf::Separator();
+					smf::TextColored(snow, "%s", FitTextToWidth(p.name, 292.0f).c_str());
+					char meta[160]{};
+					std::snprintf(meta, sizeof(meta), "%s | %s | %zu/%zu Morphs",
+						p.bodyType.c_str(), p.hairTypeLabel.c_str(), p.activeMorphs, p.totalMorphs);
+					smf::TextColored(mutedText, "%s", meta);
+					if (!m.primaryHairName.empty()) {
+						smf::TextColored(smpCol, "%s", FitTextToWidth(m.primaryHairName, 292.0f).c_str());
+					}
+				}
+				smf::Separator();
+				smf::TextColored(mutedText, "%s", Tr("rm.controls_hint"));
+			}
+			smf::End();
 		}
 
 		void DrawGlobalSearchPageLocked()
@@ -5008,9 +4682,6 @@ namespace hub
 				case NavPage::ModHub:
 					DrawModHubPageLocked();
 					break;
-				case NavPage::RaceMenu:
-					DrawRaceMenuStudioPageLocked();
-					break;
 				case NavPage::GlobalSearch:
 					DrawGlobalSearchPageLocked();
 					break;
@@ -5054,7 +4725,7 @@ namespace hub
 			HubStyleScope style;
 			if (g_overlay && g_overlay->IsOpen.load()) {
 				smf::Spacing();
-				smf::TextColored(AccentColorVec(1.0f), "Aetherium Hub v3.7.3");
+				smf::TextColored(AccentColorVec(1.0f), "Aetherium Hub v3.9.0");
 				smf::Spacing();
 				if (smf::Button(LocalFormat("ui.close_overlay"))) {
 					g_overlay->IsOpen = false;
@@ -5094,7 +4765,7 @@ namespace hub
 			smf::SetNextWindowSize(ImVec2(1380.0f, 820.0f), ImGuiCond_FirstUseEver);
 
 			bool open = true;
-			const bool visible = smf::Begin("Aetherium Hub v3.7.3", &open, ImGuiWindowFlags_NoCollapse);
+			const bool visible = smf::Begin("Aetherium Hub v3.9.0", &open, ImGuiWindowFlags_NoCollapse);
 			if (!open) g_overlay->IsOpen = false;
 			try {
 				if (visible) DrawAllInOneShell();
@@ -5105,6 +4776,18 @@ namespace hub
 			smf::End();
 		} catch (...) {
 			::OutputDebugStringA("AetheriumHub: overlay rendering failed\n");
+		}
+
+		void __stdcall RenderRaceMenuHookOverlay() noexcept try
+		{
+			if (!smf::CanRender() || !hub::IsRaceSexMenuOpen()) {
+				return;
+			}
+			std::lock_guard<std::mutex> lock(g_uiMutex);
+			HubStyleScope style;
+			DrawRaceMenuHookOverlayLocked();
+		} catch (...) {
+			::OutputDebugStringA("AetheriumHub: racemenu hook overlay failed\n");
 		}
 	}
 
@@ -5166,6 +4849,11 @@ namespace hub
 		smf::AddSectionItem("Aetherium Hub/Mod Config Hub", RenderModConfigHubSection);
 		smf::AddSectionItem("Aetherium Hub/Theme & Hook", RenderThemeSettingsSection);
 		g_overlay = smf::AddWindow(RenderGlobalHookAndOverlay);
+		g_raceMenuHookWindow = smf::AddWindow(RenderRaceMenuHookOverlay);
+		if (g_raceMenuHookWindow) {
+			g_raceMenuHookWindow->BlockUserInput = false;
+			g_raceMenuHookWindow->IsOpen = true;
+		}
 
 		g_uiRegistered = true;
 		return true;

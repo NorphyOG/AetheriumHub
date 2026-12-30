@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -110,6 +111,29 @@ namespace hub
 	void ResetCategoryMorphs(
 		RaceMenuPreset& preset,
 		int categoryFilter /* -1 = All */);
+
+	struct StudioViewportMetrics
+	{
+		float shoulderScale = 1.0f;
+		float waistScale = 1.0f;
+		float hipScale = 1.0f;
+		float headScale = 1.0f;
+		float hairVolume = 1.0f;
+		std::array<std::size_t, 6> activeByCategory{}; // indexed by static_cast<std::size_t>(MorphCategory)
+		std::string primaryHairName;
+	};
+
+	struct HeadPartEntry
+	{
+		std::string rawName;
+		std::string displayName;
+		std::string kind; // "Hair", "Head", "Eyes", "Brows", "Mouth", "Other"
+		bool isSmp = false;
+	};
+
+	StudioViewportMetrics ComputeViewportMetrics(const RaceMenuPreset& preset) noexcept;
+
+	std::vector<HeadPartEntry> ClassifyHeadParts(const RaceMenuPreset& preset);
 
 	void SetHairColorRgb(
 		RaceMenuPreset& preset,

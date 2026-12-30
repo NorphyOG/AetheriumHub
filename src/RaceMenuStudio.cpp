@@ -1530,6 +1530,166 @@ namespace hub
 			{"Overlays", "iNumOverlays", 12, true, "12", "Raises overlay slot cap to 12+ so layered presets do not truncate."},
 			{"General", "bEnableCameraControl", 1, false, "1", "Enables free RaceMenu camera rotation and zoom controls."},
 		}};
+
+		struct NogginSpec
+		{
+			const char* key;
+			const char* recommendedStr;
+			const char* reason;
+		};
+
+		constexpr std::array<NogginSpec, 4> kNogginSpecs{{
+			{"bEnabled", "0", "NOGGIN hides the player head mesh and conflicts with RaceMenu & SMP hair presets."},
+			{"bRestoreOnLoad", "0", "Restoring hidden head state on save load can keep the player head invisible in RaceMenu."},
+			{"bKeepHeadHiddenInMenus", "0", "Keeping the head hidden in menus causes invisible heads inside RaceMenu and character previews."},
+			{"bLockTweenMenuCamera", "0", "Locking the tween menu camera interferes with RaceMenu camera framing and presets."},
+		}};
+
+		bool IsHexDigitAscii(char c) noexcept
+		{
+			return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+		}
+
+		bool IsPrefixSep(char c) noexcept
+		{
+			return c == '_' || c == '-' || c == ' ' || c == '\t' || c == ':';
+		}
+
+		bool EndsWithIgnoreCase(std::string_view sv, std::string_view suffix) noexcept
+		{
+			if (sv.size() < suffix.size()) {
+				return false;
+			}
+			return EqualsIgnoreCase(sv.substr(sv.size() - suffix.size()), suffix);
+		}
+
+		bool IsSmpHeadPartName(std::string_view raw)
+		{
+			const std::string low = ToLowerCopy(raw);
+			return ContainsBoundaryKeyword(raw, low, "smp") ||
+			       ContainsBoundaryKeyword(raw, low, "hdt") ||
+			       ContainsSubstr(low, "hdt-smp") ||
+			       ContainsSubstr(low, "hdtsmp") ||
+			       ContainsSubstr(low, "hdt_smp") ||
+			       ContainsSubstr(low, "ks-smp") ||
+			       ContainsSubstr(low, "kssmp") ||
+			       ContainsSubstr(low, "ks_smp") ||
+			       ContainsSubstr(low, "fsmp") ||
+			       ContainsSubstr(low, "physics");
+		}
+
+		std::string ClassifyHeadPartKind(std::string_view raw)
+		{
+			const std::string low = ToLowerCopy(raw);
+			if (ContainsSubstr(low, "brow") || ContainsSubstr(low, "eyebrow")) {
+				return "Brows";
+			}
+			if (ContainsSubstr(low, "eye") || ContainsSubstr(low, "lash") ||
+			    ContainsBoundaryKeyword(raw, low, "iris") ||
+			    ContainsSubstr(low, "pupil") || ContainsSubstr(low, "sclera")) {
+				return "Eyes";
+			}
+			if (ContainsSubstr(low, "hair") || ContainsBoundaryKeyword(raw, low, "wig") ||
+			    ContainsSubstr(low, "pony") || ContainsSubstr(low, "braid") ||
+			    ContainsSubstr(low, "bangs") || ContainsSubstr(low, "fringe") ||
+			    ContainsSubstr(low, "tress") || ContainsSubstr(low, "beard") ||
+			    ContainsSubstr(low, "scalp") || ContainsSubstr(low, "locks") ||
+			    ContainsSubstr(low, "kshair") || ContainsSubstr(low, "hairline") ||
+			    ContainsSubstr(low, "hairdo")) {
+				return "Hair";
+			}
+			if (ContainsSubstr(low, "mouth") || ContainsSubstr(low, "teeth") ||
+			    ContainsSubstr(low, "tooth") || ContainsSubstr(low, "tongue") ||
+			    ContainsSubstr(low, "fang") ||
+			    ContainsBoundaryKeyword(raw, low, "lip") ||
+			    ContainsBoundaryKeyword(raw, low, "jaw")) {
+				return "Mouth";
+			}
+			if (ContainsSubstr(low, "head") || ContainsSubstr(low, "face") ||
+			    ContainsSubstr(low, "skull") || ContainsSubstr(low, "highpoly") ||
+			    ContainsSubstr(low, "hphead") ||
+			    ContainsBoundaryKeyword(raw, low, "ube") ||
+			    ContainsBoundaryKeyword(raw, low, "scar")) {
+				return "Head";
+			}
+			return "Other";
+		}
+
+		std::string CleanHeadPartDisplayName(std::string_view raw)
+		{
+			std::string work = TrimCopy(raw);
+			// Strip trailing plugin form ID suffix (e.g. "Tullius Hair 3 SMP.esp|338A5B")
+			const std::size_t pipePos = work.find('|');
+			if (pipePos != std::string::npos) {
+				work = TrimCopy(std::string_view(work).substr(0, pipePos));
+				if (EndsWithIgnoreCase(work, ".esp") ||
+				    EndsWithIgnoreCase(work, ".esm") ||
+				    EndsWithIgnoreCase(work, ".esl")) {
+					work.erase(work.size() - 4);
+				}
+			}
+
+			// Strip leading hex/numeric prefixes followed by a separator (e.g. "0x001A_", "000123_", "12345 - ")
+			std::string_view sv(work);
+			bool stripped = true;
+			while (stripped && !sv.empty()) {
+				stripped = false;
+				if (sv.size() > 3 && sv[0] == '0' && (sv[1] == 'x' || sv[1] == 'X')) {
+					std::size_t i = 2;
+					while (i < sv.size() && IsHexDigitAscii(sv[i])) {
+						++i;
+					}
+					if (i > 2 && i < sv.size() && IsPrefixSep(sv[i])) {
+						while (i < sv.size() && IsPrefixSep(sv[i])) {
+							++i;
+						}
+						sv.remove_prefix(i);
+						stripped = true;
+						continue;
+					}
+				}
+				std::size_t i = 0;
+				bool hasDigit = false;
+				bool allDigits = true;
+				while (i < sv.size() && IsHexDigitAscii(sv[i])) {
+					if (sv[i] >= '0' && sv[i] <= '9') {
+						hasDigit = true;
+					} else {
+						allDigits = false;
+					}
+					++i;
+				}
+				const bool isPrefix = (allDigits && i >= 1) || (hasDigit && i >= 4);
+				if (isPrefix && i < sv.size() && IsPrefixSep(sv[i])) {
+					while (i < sv.size() && IsPrefixSep(sv[i])) {
+						++i;
+					}
+					sv.remove_prefix(i);
+					stripped = true;
+				}
+			}
+
+			// Replace underscores with spaces and collapse repeated whitespace
+			std::string out;
+			out.reserve(sv.size());
+			bool lastSpace = false;
+			for (char c : sv) {
+				if (c == '_' || c == ' ' || c == '\t') {
+					if (!out.empty() && !lastSpace) {
+						out.push_back(' ');
+						lastSpace = true;
+					}
+				} else {
+					out.push_back(c);
+					lastSpace = false;
+				}
+			}
+			out = TrimCopy(out);
+			if (out.empty()) {
+				return TrimCopy(raw);
+			}
+			return out;
+		}
 	}  // namespace
 
 	const char* MorphCategoryLabel(MorphCategory category, bool german) noexcept
@@ -1904,16 +2064,32 @@ namespace hub
 		if (ReadFileBytes(report.nogginIniPath, nogginBytes, 1024u * 1024u)) {
 			IniDoc nogginDoc{};
 			nogginDoc.Parse(nogginBytes);
-			const auto val = nogginDoc.GetFirstValue("bEnabled");
-			if (val && IsEnabledBool(*val)) {
-				report.nogginConflict = true;
-				++report.pendingFixes;
+			for (const auto& spec : kNogginSpecs) {
+				const auto matches = nogginDoc.FindKeyIndices(spec.key);
+				if (matches.empty()) {
+					continue;
+				}
+				std::string effectiveVal = TrimCopy(nogginDoc.entries[matches.front()].value);
+				bool allZero = true;
+				for (std::size_t idx : matches) {
+					const std::string cur = TrimCopy(nogginDoc.entries[idx].value);
+					if (cur != "0") {
+						if (allZero) {
+							effectiveVal = cur;
+						}
+						allZero = false;
+					}
+				}
 				RaceMenuHealthItem item{};
-				item.key = "NOGGIN:bEnabled";
-				item.current = *val;
-				item.recommended = "0";
-				item.reason = "NOGGIN hides the player head mesh and conflicts with RaceMenu & SMP hair presets.";
-				item.ok = false;
+				item.key = std::string("NOGGIN:") + spec.key;
+				item.current = effectiveVal;
+				item.recommended = spec.recommendedStr;
+				item.reason = spec.reason;
+				item.ok = allZero;
+				if (!item.ok) {
+					report.nogginConflict = true;
+					++report.pendingFixes;
+				}
 				report.items.push_back(std::move(item));
 			}
 		}
@@ -2012,26 +2188,44 @@ namespace hub
 			}
 		}
 
-		// 2. Disable NOGGIN.ini bEnabled=0 if present and enabled.
+		// 2. Disable all conflicting NOGGIN.ini head-hiding keys (=0) while keeping bFaceGuard=1 if present.
 		if (nogginExists) {
 			std::string nogginBytes;
 			if (ReadFileBytes(nogginPath, nogginBytes, 1024u * 1024u)) {
 				IniDoc nogginDoc{};
 				nogginDoc.Parse(nogginBytes);
-				const auto matches = nogginDoc.FindKeyIndices("bEnabled");
 				SettingSection diffSec{};
 				diffSec.name = "NOGGIN.ini";
-				for (std::size_t idx : matches) {
-					const std::string before = nogginDoc.entries[idx].value;
-					if (IsEnabledBool(before)) {
-						nogginDoc.SetLineValue(idx, "0");
+				for (const auto& spec : kNogginSpecs) {
+					const auto matches = nogginDoc.FindKeyIndices(spec.key);
+					for (std::size_t idx : matches) {
+						const std::string before = TrimCopy(nogginDoc.entries[idx].value);
+						if (before != "0") {
+							nogginDoc.SetLineValue(idx, spec.recommendedStr);
+							++nogginChanges;
+							SettingItem it{};
+							it.section = nogginDoc.entries[idx].section;
+							it.key = spec.key;
+							it.type = SettingType::String;
+							it.origStringVal = before;
+							it.stringVal = spec.recommendedStr;
+							it.dirty = true;
+							diffSec.items.push_back(std::move(it));
+						}
+					}
+				}
+				const auto faceGuardMatches = nogginDoc.FindKeyIndices("bFaceGuard");
+				for (std::size_t idx : faceGuardMatches) {
+					const std::string before = TrimCopy(nogginDoc.entries[idx].value);
+					if (before != "1") {
+						nogginDoc.SetLineValue(idx, "1");
 						++nogginChanges;
 						SettingItem it{};
 						it.section = nogginDoc.entries[idx].section;
-						it.key = "bEnabled";
+						it.key = "bFaceGuard";
 						it.type = SettingType::String;
 						it.origStringVal = before;
-						it.stringVal = "0";
+						it.stringVal = "1";
 						it.dirty = true;
 						diffSec.items.push_back(std::move(it));
 					}
@@ -2201,6 +2395,109 @@ namespace hub
 			}
 		}
 		RecomputePresetStats(preset);
+	}
+
+	StudioViewportMetrics ComputeViewportMetrics(const RaceMenuPreset& preset) noexcept
+	{
+		StudioViewportMetrics metrics{};
+		try {
+			const double wClamped = std::isfinite(preset.weight) ? std::clamp(preset.weight, 0.0, 100.0) : 50.0;
+			const double wNorm = (wClamped - 50.0) / 50.0; // [-1.0, +1.0]
+
+			double shoulderSum = 0.0;
+			std::size_t shoulderCount = 0;
+			double waistSum = 0.0;
+			std::size_t waistCount = 0;
+			double hipSum = 0.0;
+			std::size_t hipCount = 0;
+			double headSum = 0.0;
+			std::size_t headCount = 0;
+			double hairSum = 0.0;
+			std::size_t hairCount = 0;
+
+			for (const auto& m : preset.bodyMorphs) {
+				if (!m.IsActive()) {
+					continue;
+				}
+				const std::size_t catIdx = static_cast<std::size_t>(m.category);
+				if (catIdx < metrics.activeByCategory.size()) {
+					++metrics.activeByCategory[catIdx];
+				}
+				const double val = m.PrimaryValue();
+				if (!std::isfinite(val)) {
+					continue;
+				}
+				const std::string low = ToLowerCopy(m.name);
+
+				if (ContainsSubstr(low, "shoulder") || ContainsSubstr(low, "clavicle") ||
+				    ContainsSubstr(low, "deltoid") || ContainsSubstr(low, "trapezius")) {
+					shoulderSum += val;
+					++shoulderCount;
+				}
+				if (ContainsSubstr(low, "waist") || ContainsSubstr(low, "abdomen") ||
+				    ContainsSubstr(low, "belly") || ContainsSubstr(low, "tummy") ||
+				    ContainsSubstr(low, "navel")) {
+					waistSum += val;
+					++waistCount;
+				}
+				if (ContainsSubstr(low, "hip") || ContainsSubstr(low, "glute") ||
+				    ContainsSubstr(low, "pelvis") || ContainsSubstr(low, "butt") ||
+				    ContainsSubstr(low, "thigh")) {
+					hipSum += val;
+					++hipCount;
+				}
+				if (ContainsSubstr(low, "head") || ContainsSubstr(low, "skull") ||
+				    ContainsSubstr(low, "face") || ContainsSubstr(low, "jaw") ||
+				    ContainsSubstr(low, "cheek")) {
+					headSum += val;
+					++headCount;
+				}
+				if (ContainsSubstr(low, "hair") || ContainsSubstr(low, "bangs") ||
+				    ContainsSubstr(low, "volume") || ContainsSubstr(low, "length") ||
+				    ContainsSubstr(low, "pony") || ContainsSubstr(low, "braid") ||
+				    ContainsSubstr(low, "fringe") || ContainsSubstr(low, "tress") ||
+				    ContainsSubstr(low, "hpos")) {
+					hairSum += val;
+					++hairCount;
+				}
+			}
+
+			auto computeScale = [](double sum, std::size_t count, double weightBias) noexcept -> float {
+				const double avg = (count > 0) ? (sum / static_cast<double>(count)) : 0.0;
+				return std::clamp(static_cast<float>(1.0 + weightBias + avg * 0.22), 0.75f, 1.35f);
+			};
+
+			metrics.shoulderScale = computeScale(shoulderSum, shoulderCount, wNorm * 0.07);
+			metrics.waistScale = computeScale(waistSum, waistCount, wNorm * 0.05);
+			metrics.hipScale = computeScale(hipSum, hipCount, wNorm * 0.08);
+			metrics.headScale = computeScale(headSum, headCount, wNorm * 0.015);
+			metrics.hairVolume = computeScale(hairSum, hairCount, preset.hasSmpHair ? 0.06 : 0.0);
+
+			for (const auto& raw : preset.headParts) {
+				if (ClassifyHeadPartKind(raw) == "Hair") {
+					metrics.primaryHairName = CleanHeadPartDisplayName(raw);
+					break;
+				}
+			}
+		} catch (...) {
+			// noexcept boundary guard
+		}
+		return metrics;
+	}
+
+	std::vector<HeadPartEntry> ClassifyHeadParts(const RaceMenuPreset& preset)
+	{
+		std::vector<HeadPartEntry> out;
+		out.reserve(preset.headParts.size());
+		for (const auto& raw : preset.headParts) {
+			HeadPartEntry entry{};
+			entry.rawName = raw;
+			entry.displayName = CleanHeadPartDisplayName(raw);
+			entry.kind = ClassifyHeadPartKind(raw);
+			entry.isSmp = IsSmpHeadPartName(raw);
+			out.push_back(std::move(entry));
+		}
+		return out;
 	}
 
 	void SetHairColorRgb(

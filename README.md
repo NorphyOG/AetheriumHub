@@ -1,13 +1,13 @@
 # Aetherium Hub
 
-**Unified C++20 SKSE64 control center for Skyrim SE & AE (`1.5.97 – 1.7.104+`)** — manage every SKSE config (`INI / JSON / TOML / YAML`), **MCM Helper** menu, **Classic SkyUI MCM** script, hotkey conflict, global UI theme, and **3D-Look RaceMenu Studio** preset from one blazing-fast hub.
+**Unified C++20 SKSE64 control center for Skyrim SE & AE (`1.5.97 – 1.7.104+`)** — manage every SKSE config (`INI / JSON / TOML / YAML`), **MCM Helper** menu, **Classic SkyUI MCM** script, hotkey conflict, global UI theme, and **native `showracemenu` Next-Gen Character Editor** from one blazing-fast hub.
 
-[![Download on Nexus Mods](https://img.shields.io/badge/Nexus%20Mods-Download%20v3.6.1-da8e35?style=for-the-badge)](https://www.nexusmods.com/skyrimspecialedition/mods/206039)
+[![Download on Nexus Mods](https://img.shields.io/badge/Nexus%20Mods-Download%20v3.9.0-da8e35?style=for-the-badge)](https://www.nexusmods.com/skyrimspecialedition/mods/206039)
 [![Build & Verify](https://github.com/NorphyOG/AetheriumHub/actions/workflows/ci.yml/badge.svg)](https://github.com/NorphyOG/AetheriumHub/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-5CE1E6?style=for-the-badge)](LICENSE)
 [![Event: Skyrim Modathon 2026](https://img.shields.io/badge/Skyrim%20Modathon-2026-D4A24C?style=for-the-badge)](https://www.nexusmods.com/featured/skyrim-modathon)
 
-> **Live release on Nexus Mods:** [`v3.6.1`](https://www.nexusmods.com/skyrimspecialedition/mods/206039) · **Current source branch (`main`):** `v3.7.1` (zero-overlap 3-column RaceMenu Studio, dynamic dashboard banner & live in-game captures — 100% SFW archive `AetheriumHub_v3.7.1.7z`, `517,599 B`, SHA-256 `9001451D3C834BB6A3C5C8244CCD86A0DEBF116F6E4FB18EDFD468DBA15D6964`, ready to update Nexus `206039`).
+> **Latest release:** **`v3.9.0`** — native `showracemenu` (`RaceSex Menu`) auto-hook via pure C++ Address Library v2 (`1.6.x`) & v5 (`1.7.104.0+`) parser! The Next-Gen Character Editor opens automatically when you run `showracemenu`, docked on the left with 4 tabs (`Presets`, `Morphs & Hair`, `HeadParts`, `Setup`) while leaving your live 3D character unobstructed in the center. RaceMenu has been cleanly removed from the `F1` hub.
 
 ![Aetherium Hub v3.7.1 Live Dashboard](release/nexus_v371_live_media/01_LIVE_V371_DASHBOARD.png)
 
@@ -19,10 +19,10 @@
 
 - **Unified Config & MCM Hub:** Scans and edits SKSE `INI / JSON / TOML / YAML`, **MCM Helper** configs (with Win32 `FindFirstFileW` USVFS fallback for virtual/BSA-packed `MCM/Settings/*.ini` under MO2), **Classic SkyUI MCM** script discovery, and **`MCM Recorder`** profile autorun toggling.
 - **Zero-Friction Autopilot & Hotkey Auto-Resolver:** Detects duplicate keybindings (`F1 / F2 / F7 / F11`, etc.), forgotten debug flags slowing down scripts, and overlapping configs — with Before → After diffs and 1-click fixes.
-- **3D-Look RaceMenu Studio:** Studio turntable pedestal, 4 lighting presets (*Rim Gold, Nordic Cool, Warm Key, Dramatic*), clickable body-zone hotspots (*Hair, Eyes, Face, Body, Overlays*), **Preset DNA Blender** for merging two `.jslot` presets, archetype scaling (`+10% / -15%`), 10 hair swatches, and **Floating Overlay Mode** (`1380×820`). `v3.7.1` ships the zero-overlap 3-column wide-viewport layout (`Presets | 3D Stage & Hotspots | Character Customizer`).
+- **Native `showracemenu` Next-Gen Character Editor (`v3.9.0`):** Auto-hooks `RaceSex Menu` via pure C++ Address Library v2/v5 lookup (`KERNEL32.dll` only). Docks cleanly on the left with 4 tabs (*Presets, Morphs & Hair, HeadParts, Setup*), 2-column preset cards, live library telemetry (`Presets | SMP | UBE/3BA`), **Preset DNA Blender**, 10 hair swatches, `Save As / Copy`, `Setup-Diagnose` (`skee64.ini` + 4-key `NOGGIN.ini` checks), and a **`Classic UI`** peek toggle — keeping Skyrim's real live 3D character 100% unobstructed in the center, plus a compact summary card on the right.
 - **Global UI Clarity & Density Hook:** Applies *Compact / Balanced / Spacious* spacing and **5 themes** (*Dwemer Aetherium, Nordic Frost, Afterglow Rose-Gold, Obsidian Cyan, Vanilla SMF*) across SKSE Menu Framework windows.
 - **Command Palette (`Ctrl+K`) & TimeMachine Undo:** Instant fuzzy search across mods, settings, and actions, plus atomic writes (`temp + MoveFileExW`, **100% TOML-safe** — never injects `;` comments into `MCM/Settings/*.ini`) and up to **30 rollback snapshots**.
-- **Full EN / DE Localization:** **`377 / 377`** keys switchable live in-game, or drop `<lang>.json` into `translations/` to add your own language.
+- **Full EN / DE Localization:** **`406 / 406`** keys switchable live in-game, or drop `<lang>.json` into `translations/` to add your own language.
 - **Drop-In Auto-Config API for Mod Authors:** Ship `*.aetherium.json` presets (see below) so your mod configures itself cleanly on first launch without overwriting later user tweaks.
 
 ---
@@ -110,7 +110,7 @@ powershell -ExecutionPolicy Bypass -File ".\release\Build_Modathon_Release.ps1"
 
 ## Contributing Translations
 
-Copy `release/translations/en.json` (`377` keys) to `<lang>.json`, translate values (keeping keys intact), and place it in:
+Copy `release/translations/en.json` (`406` keys) to `<lang>.json`, translate values (keeping keys intact), and place it in:
 
 ```text
 Data/SKSE/Plugins/AetheriumHub/translations/<lang>.json

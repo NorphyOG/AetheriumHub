@@ -36,6 +36,8 @@ add_library(HubCore OBJECT
     src/AfterglowTheme.cpp
     src/RaceMenuStudio.cpp
     src/RaceMenuStudio.h
+    src/RaceMenuHook.cpp
+    src/RaceMenuHook.h
 )
 target_include_directories(HubCore PUBLIC src third_party)
 

@@ -10,6 +10,7 @@
 #include "DialogSummary.h"
 #include "Localization.h"
 #include "TimeMachine.h"
+#include "RaceMenuHook.h"
 #include "SKSEAbi.h"
 #include "SMFBridge.h"
 #include "UnifiedUI.h"
@@ -26,6 +27,7 @@ namespace
 {
 	std::mutex g_logMutex;
 	std::filesystem::path g_logPath;
+	uint32_t g_runtimeVersion = 0;
 
 	std::wstring GetEnvVarW(const wchar_t* a_name)
 	{
@@ -172,6 +174,11 @@ namespace
 								std::chrono::steady_clock::now() - start)
 								.count();
 			LogLine("INFO", "[kDataLoaded] Initial scan complete: %zu entries (%zu MCM Helper, %zu Classic MCM) in %lld ms.", count, mcmCount, classicMcmCount, static_cast<long long>(ms));
+			{
+				std::string hookDiag;
+				const bool hookOk = hub::InitRaceMenuHook(GetGameDirectory() / L"Data", g_runtimeVersion, hookDiag);
+				LogLine(hookOk ? "INFO" : "WARN", "[kDataLoaded] %s", hookDiag.c_str());
+			}
 			const std::size_t presetCount = GetPrivateProfileIntW(L"Automation", L"ApplyOnStartup", 0, (GetGameDirectory() / L"Data/SKSE/Plugins/AetheriumHub.ini").c_str()) == 1 ? hub::RunStartupAutoPresets() : 0;
 			if (presetCount > 0) {
 				LogLine("INFO", "[kDataLoaded] Applied %zu startup author preset(s).", presetCount);
@@ -224,7 +231,7 @@ extern "C" __declspec(dllexport) bool SKSEPlugin_Load(const skse::SKSELoadInterf
 
 		LogLine(
 			"INFO",
-			"AetheriumHub v3.7.3 loading (SKSE=0x%08X, runtime=0x%08X, isEditor=%u).",
+			"AetheriumHub v3.9.0 loading (SKSE=0x%08X, runtime=0x%08X, isEditor=%u).",
 			a_skse->skseVersion,
 			a_skse->runtimeVersion,
 			a_skse->isEditor);
@@ -233,6 +240,7 @@ extern "C" __declspec(dllexport) bool SKSEPlugin_Load(const skse::SKSELoadInterf
 		LogLine("INFO", "Skipping load in Creation Kit.");
 		return false;
 	}
+	g_runtimeVersion = a_skse->runtimeVersion;
 
 	const std::filesystem::path gameDir = GetGameDirectory();
 	const std::filesystem::path dataDir = gameDir / L"Data";
@@ -265,7 +273,7 @@ extern "C" __declspec(dllexport) bool SKSEPlugin_Load(const skse::SKSELoadInterf
 		return false;
 	}
 
-	LogLine("INFO", "AetheriumHub v3.7.3 initialized; awaiting kPostLoad and kDataLoaded.");
+	LogLine("INFO", "AetheriumHub v3.9.0 initialized; awaiting kPostLoad and kDataLoaded.");
 	return true;
 }
 catch (...) {
