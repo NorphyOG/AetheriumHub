@@ -1,5 +1,11 @@
 # Aetherium Hub
 
+## [3.7.3] - 2026-12-30
+
+- Expanded the Hotkey Auto-Resolve safe fallback pool from 48 to 64 DXScanCodes by appending `F13`–`F15` (`100`–`102`), `NumLock` (`69`), `RAlt` (`184`), `RCtrl` (`157`), `CapsLock` (`58`), `Backspace` (`14`), `Mouse3`–`Mouse8` (`258`–`263`), `0` (`11`), and `9` (`10`) — keeping the original 48 keys in the exact same priority order — enabling full conflict resolution across 2,600+ mod lists.
+- Expanded `TestHotkeyAutoResolver` in `tests/domain.cpp` to stress-test 70 conflicting bindings across all 64 labeled safe keys.
+- Bumped plugin version to `v3.7.3` (`0x03070030`).
+
 ## [3.7.2] - 2026-12-30
 
 - Hardened the Hotkey Scanner against false positives by rejecting `HotkeyEnabled`, `ComboKey`, `iGamepadWheelBinding`, `iModifierKey`, Bethesda `b*` boolean-prefixed keys, and non-key numeric/UI parameters.

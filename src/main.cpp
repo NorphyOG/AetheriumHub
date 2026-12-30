@@ -224,7 +224,7 @@ extern "C" __declspec(dllexport) bool SKSEPlugin_Load(const skse::SKSELoadInterf
 
 		LogLine(
 			"INFO",
-			"AetheriumHub v3.7.2 loading (SKSE=0x%08X, runtime=0x%08X, isEditor=%u).",
+			"AetheriumHub v3.7.3 loading (SKSE=0x%08X, runtime=0x%08X, isEditor=%u).",
 			a_skse->skseVersion,
 			a_skse->runtimeVersion,
 			a_skse->isEditor);
@@ -265,7 +265,7 @@ extern "C" __declspec(dllexport) bool SKSEPlugin_Load(const skse::SKSELoadInterf
 		return false;
 	}
 
-	LogLine("INFO", "AetheriumHub v3.7.2 initialized; awaiting kPostLoad and kDataLoaded.");
+	LogLine("INFO", "AetheriumHub v3.7.3 initialized; awaiting kPostLoad and kDataLoaded.");
 	return true;
 }
 catch (...) {

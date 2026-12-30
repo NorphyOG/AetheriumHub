@@ -84,7 +84,7 @@ namespace
 		Require(hub::BuildHotkeyIndex(mods, {}).conflictKeyCount == 0, "Unresolved conflict");
 		Require(hub::PlanHotkeyConflictResolution(index, mods).empty(), "Stale index accepted");
 		mods.clear();
-		for (int i = 0; i < 55; ++i) {
+		for (int i = 0; i < 70; ++i) {
 			mods.push_back(MakeBinding(std::to_string(i), 59));
 		}
 		std::unordered_set<int> allowed{
@@ -93,7 +93,9 @@ namespace
 			211, 181, 83, 156, 70, 197,
 			60, 61, 62, 64,
 			26, 27, 39, 40, 43, 51, 52, 53, 12, 13,
-			21, 22, 24, 34
+			21, 22, 24, 34,
+			100, 101, 102, 69, 184, 157, 58, 14,
+			258, 259, 260, 261, 262, 263, 11, 10
 		};
 		const auto partial = hub::PlanHotkeyConflictResolution(hub::BuildHotkeyIndex(mods, {}), mods);
 		for (const auto& step : partial) {
@@ -120,7 +122,7 @@ namespace
 		Require(hub::IsHotkeySetting(makeKey("OCPA KeyCode", 19)), "OCPA KeyCode must be detected");
 		Require(hub::IsHotkeySetting(makeKey("OpenMenuKey", 60)), "OpenMenuKey must be detected");
 
-		std::cout << "TestHotkeyAutoResolver passed (4 resolved, 48 safe keys, false positives rejected, stale index rejected)\n";
+		std::cout << "TestHotkeyAutoResolver passed (4 resolved, 64 safe keys, false positives rejected, stale index rejected)\n";
 	}
 
 	void TestProfileValidation()
