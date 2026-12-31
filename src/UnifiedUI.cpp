@@ -1,6 +1,7 @@
 #include "AutoConfigurator.h"
 #include "RaceMenuStudio.h"
 #include "RaceMenuHook.h"
+#include "ErrorReporter.h"
 #include "DialogSummary.h"
 #include "ScanDelta.h"
 #include "MenuCatalog.h"
@@ -1440,7 +1441,7 @@ namespace hub
             const auto after = smf::GetCursorPos();
             char summary[128]{};
             std::snprintf(summary,sizeof(summary),LocalFormat("ui.mods_settings","%zu%zu"),g_mods.size(),CountTotalSettingsLocked());
-            DrawLabel({pos.x+24,pos.y+22},mutedText,"A E T H E R I U M     /     3.9.0");
+            DrawLabel({pos.x+24,pos.y+22},mutedText,"A E T H E R I U M     /     3.10.0");
             Title({pos.x+22,pos.y+45},width<600 ? 26.f : 34.f,snow,FitTextToWidth(Tr("scan.title"), heroInnerW).c_str());
             DrawLabel({pos.x+24,pos.y+98},snow,FitTextToWidth(summary, heroInnerW).c_str());
             {
@@ -3024,7 +3025,7 @@ namespace hub
 			smf::SetNextWindowPos(ImVec2(vpX + vpW - 332.0f, vpY + 12.0f), ImGuiCond_Always);
 			smf::SetNextWindowSize(ImVec2(320.0f, 0.0f), ImGuiCond_Always);
 			if (smf::Begin("##AetheriumNextGenRMCard", nullptr, dockFlags | ImGuiWindowFlags_AlwaysAutoResize)) {
-				smf::TextColored(acc, "Aetherium // v3.9.0");
+				smf::TextColored(acc, "Aetherium // v3.10.0");
 				if (g_rmSelectedIdx >= 0 && static_cast<std::size_t>(g_rmSelectedIdx) < g_rmPresets.size()) {
 					const RaceMenuPreset& p = g_rmPresets[static_cast<std::size_t>(g_rmSelectedIdx)];
 					const StudioViewportMetrics m = ComputeViewportMetrics(p);
@@ -4572,6 +4573,37 @@ namespace hub
 				bool open = g_overlay->IsOpen.load();
 				if (smf::Checkbox(LocalFormat("ui.show_floating_overlay"), &open)) g_overlay->IsOpen = open;
 			}
+			if (smf::Checkbox(Tr("theme.enable_racemenu_hook"), &cfg.enableRaceMenuHook)) {
+				SaveThemeConfig(GetThemeIniPath(), cfg);
+			}
+			if (smf::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
+				smf::SetTooltip("%s", Tr("theme.enable_racemenu_hook_tip"));
+			}
+			if (smf::Checkbox(Tr("theme.send_error_reports"), &cfg.sendAnonymousErrorReports)) {
+				SaveThemeConfig(GetThemeIniPath(), cfg);
+			}
+			if (smf::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
+				smf::SetTooltip("%s", Tr("theme.send_error_reports_tip"));
+			}
+			if (smf::Button(Tr("theme.export_error_report"))) {
+				ErrorReportPayload payload{};
+				payload.pluginVersion = "3.10.0";
+				payload.modCount = g_mods.size();
+				payload.smfVersion = smf::GetMenuFrameworkVersion();
+				payload.raceMenuHookActive = hub::IsRaceMenuHookReady();
+				payload.category = "manual_export";
+				payload.message = "Manual anonymized diagnostics export from Theme & Hook";
+				std::string reportStatus;
+				const bool ok = ExportAnonymousErrorReport(
+					GetThemeIniPath().parent_path() / L"AetheriumHub",
+					payload,
+					cfg.sendAnonymousErrorReports,
+					cfg.errorReportEndpoint,
+					reportStatus);
+				g_themeStatusText = std::string(Tr("theme.error_report_saved")) + reportStatus;
+				g_themeStatusIsError = !ok;
+				g_themeStatusIsSuccess = ok;
+			}
 
 			smf::Spacing();
 			smf::SeparatorText(LocalFormat("ui.fine_tuning"));
@@ -4725,7 +4757,7 @@ namespace hub
 			HubStyleScope style;
 			if (g_overlay && g_overlay->IsOpen.load()) {
 				smf::Spacing();
-				smf::TextColored(AccentColorVec(1.0f), "Aetherium Hub v3.9.0");
+				smf::TextColored(AccentColorVec(1.0f), "Aetherium Hub v3.10.0");
 				smf::Spacing();
 				if (smf::Button(LocalFormat("ui.close_overlay"))) {
 					g_overlay->IsOpen = false;
@@ -4765,7 +4797,7 @@ namespace hub
 			smf::SetNextWindowSize(ImVec2(1380.0f, 820.0f), ImGuiCond_FirstUseEver);
 
 			bool open = true;
-			const bool visible = smf::Begin("Aetherium Hub v3.9.0", &open, ImGuiWindowFlags_NoCollapse);
+			const bool visible = smf::Begin("Aetherium Hub v3.10.0", &open, ImGuiWindowFlags_NoCollapse);
 			if (!open) g_overlay->IsOpen = false;
 			try {
 				if (visible) DrawAllInOneShell();
@@ -4780,6 +4812,9 @@ namespace hub
 
 		void __stdcall RenderRaceMenuHookOverlay() noexcept try
 		{
+			if (!GetThemeConfig().enableRaceMenuHook) {
+				return;
+			}
 			if (!smf::CanRender() || !hub::IsRaceSexMenuOpen()) {
 				return;
 			}

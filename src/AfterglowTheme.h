@@ -16,6 +16,9 @@ namespace hub
 		float windowAlpha = 0.98f;
 		float accentColor[4] = { 0.655f, 0.847f, 0.973f, 1.00f };
 		int uiDensity = 1;  // 0 = Compact, 1 = Balanced, 2 = Spacious
+		bool enableRaceMenuHook = true;
+		bool sendAnonymousErrorReports = false;
+		std::string errorReportEndpoint;
 		std::vector<std::string> favorites;
 		std::string language;
 	};

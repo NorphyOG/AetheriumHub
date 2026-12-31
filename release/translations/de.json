@@ -404,5 +404,11 @@
   "rm.tab_headparts": "HeadParts",
   "rm.tab_setup": "Setup",
   "rm.controls_hint": "Alt Zoom | LCtrl Licht | R Fertig | Space Suche",
+  "theme.enable_racemenu_hook": "Next-Gen RaceMenu-Hook aktivieren",
+  "theme.enable_racemenu_hook_tip": "Schaltet das automatische Next-Gen-Editor-Overlay beim Öffnen von showracemenu dauerhaft ein oder aus (AetheriumHub.ini).",
+  "theme.send_error_reports": "Automatisch anonyme Fehlerberichte senden (Opt-In)",
+  "theme.send_error_reports_tip": "Standardmäßig AUS. Entfernt Benutzernamen und persönliche Pfade vollständig. Schreibt immer eine prüfbare last_error_report.json und sendet nur bei aktiviertem HTTPS-Endpunkt.",
+  "theme.export_error_report": "Anonymen Fehlerbericht erstellen",
+  "theme.error_report_saved": "Bericht: ",
   "scan.classic_mcm": "Klassische MCM-Skripte"
 }

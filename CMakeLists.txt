@@ -38,6 +38,8 @@ add_library(HubCore OBJECT
     src/RaceMenuStudio.h
     src/RaceMenuHook.cpp
     src/RaceMenuHook.h
+    src/ErrorReporter.cpp
+    src/ErrorReporter.h
 )
 target_include_directories(HubCore PUBLIC src third_party)
 

@@ -66,7 +66,7 @@ namespace
 		Check(offsetof(skse::SKSEPluginVersionData, versionIndependence) == 776, "offset versionIndependence == 776");
 		Check(offsetof(skse::SKSEPluginVersionData, compatibleVersions) == 780, "offset compatibleVersions == 780");
 		Check(offsetof(skse::SKSEPluginVersionData, seVersionRequired) == 844, "offset seVersionRequired == 844");
-		Check(skse::kPluginVersion == 0x03090000u, "kPluginVersion == 0x03090000");
+		Check(skse::kPluginVersion == 0x030A0000u, "kPluginVersion == 0x030A0000");
 	}
 
 	void TestAfterglowThemeIni(const std::filesystem::path& a_tempRoot)

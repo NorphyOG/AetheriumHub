@@ -18,8 +18,8 @@ namespace skse
 		       (a_build & 0xFu);
 	}
 
-	inline constexpr uint32_t kPluginVersion = MakeVersion(3, 9, 0, 0);
-	static_assert(kPluginVersion == 0x03090000u, "Plugin version v3.9.0 must equal 0x03090000");
+	inline constexpr uint32_t kPluginVersion = MakeVersion(3, 10, 0, 0);
+	static_assert(kPluginVersion == 0x030A0000u, "Plugin version v3.10.0 must equal 0x030A0000");
 
 	struct SKSEPluginVersionData
 	{

@@ -2,12 +2,12 @@
 
 **Unified C++20 SKSE64 control center for Skyrim SE & AE (`1.5.97 – 1.7.104+`)** — manage every SKSE config (`INI / JSON / TOML / YAML`), **MCM Helper** menu, **Classic SkyUI MCM** script, hotkey conflict, global UI theme, and **native `showracemenu` Next-Gen Character Editor** from one blazing-fast hub.
 
-[![Download on Nexus Mods](https://img.shields.io/badge/Nexus%20Mods-Download%20v3.9.0-da8e35?style=for-the-badge)](https://www.nexusmods.com/skyrimspecialedition/mods/206039)
+[![Download on Nexus Mods](https://img.shields.io/badge/Nexus%20Mods-Download%20v3.10.0-da8e35?style=for-the-badge)](https://www.nexusmods.com/skyrimspecialedition/mods/206039)
 [![Build & Verify](https://github.com/NorphyOG/AetheriumHub/actions/workflows/ci.yml/badge.svg)](https://github.com/NorphyOG/AetheriumHub/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-5CE1E6?style=for-the-badge)](LICENSE)
 [![Event: Skyrim Modathon 2026](https://img.shields.io/badge/Skyrim%20Modathon-2026-D4A24C?style=for-the-badge)](https://www.nexusmods.com/featured/skyrim-modathon)
 
-> **Latest release:** **`v3.9.0`** — native `showracemenu` (`RaceSex Menu`) auto-hook via pure C++ Address Library v2 (`1.6.x`) & v5 (`1.7.104.0+`) parser! The Next-Gen Character Editor opens automatically when you run `showracemenu`, docked on the left with 4 tabs (`Presets`, `Morphs & Hair`, `HeadParts`, `Setup`) while leaving your live 3D character unobstructed in the center. RaceMenu has been cleanly removed from the `F1` hub.
+> **Latest release:** **`v3.10.0`** — adds a permanent **`EnableRaceMenuHook`** on/off toggle (`AetheriumHub.ini` + `F1 → Theme & Hook`) and a privacy-first **opt-in anonymized error reporter** (OFF by default, strips usernames/paths, writes `last_error_report.json`, dynamic `winhttp.dll` only — zero static network imports). Built on `v3.9.0`'s native `showracemenu` (`RaceSex Menu`) auto-hook.
 
 ![Aetherium Hub v3.7.1 Live Dashboard](release/nexus_v371_live_media/01_LIVE_V371_DASHBOARD.png)
 
@@ -22,7 +22,7 @@
 - **Native `showracemenu` Next-Gen Character Editor (`v3.9.0`):** Auto-hooks `RaceSex Menu` via pure C++ Address Library v2/v5 lookup (`KERNEL32.dll` only). Docks cleanly on the left with 4 tabs (*Presets, Morphs & Hair, HeadParts, Setup*), 2-column preset cards, live library telemetry (`Presets | SMP | UBE/3BA`), **Preset DNA Blender**, 10 hair swatches, `Save As / Copy`, `Setup-Diagnose` (`skee64.ini` + 4-key `NOGGIN.ini` checks), and a **`Classic UI`** peek toggle — keeping Skyrim's real live 3D character 100% unobstructed in the center, plus a compact summary card on the right.
 - **Global UI Clarity & Density Hook:** Applies *Compact / Balanced / Spacious* spacing and **5 themes** (*Dwemer Aetherium, Nordic Frost, Afterglow Rose-Gold, Obsidian Cyan, Vanilla SMF*) across SKSE Menu Framework windows.
 - **Command Palette (`Ctrl+K`) & TimeMachine Undo:** Instant fuzzy search across mods, settings, and actions, plus atomic writes (`temp + MoveFileExW`, **100% TOML-safe** — never injects `;` comments into `MCM/Settings/*.ini`) and up to **30 rollback snapshots**.
-- **Full EN / DE Localization:** **`406 / 406`** keys switchable live in-game, or drop `<lang>.json` into `translations/` to add your own language.
+- **Full EN / DE Localization:** **`412 / 412`** keys switchable live in-game, or drop `<lang>.json` into `translations/` to add your own language.
 - **Drop-In Auto-Config API for Mod Authors:** Ship `*.aetherium.json` presets (see below) so your mod configures itself cleanly on first launch without overwriting later user tweaks.
 
 ---
@@ -110,7 +110,7 @@ powershell -ExecutionPolicy Bypass -File ".\release\Build_Modathon_Release.ps1"
 
 ## Contributing Translations
 
-Copy `release/translations/en.json` (`406` keys) to `<lang>.json`, translate values (keeping keys intact), and place it in:
+Copy `release/translations/en.json` (`412` keys) to `<lang>.json`, translate values (keeping keys intact), and place it in:
 
 ```text
 Data/SKSE/Plugins/AetheriumHub/translations/<lang>.json

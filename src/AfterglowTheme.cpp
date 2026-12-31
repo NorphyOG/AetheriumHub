@@ -209,11 +209,21 @@ namespace hub
 
 			std::string result(buf);
 			result += "\r\n[General]\r\nPreferencesSaved = true\r\n";
+			result += "EnableRaceMenuHook = ";
+			result += a_cfg.enableRaceMenuHook ? "true" : "false";
+			result += "\r\n";
 			if (!a_cfg.language.empty() && a_cfg.language.find_first_of("\r\n") == std::string::npos) {
 				result += "Language = " + a_cfg.language + "\r\n";
 			}
 			result += "Favorites = ";
 			result += JoinFavoritesList(a_cfg.favorites);
+			result += "\r\n";
+			result += "\r\n[Diagnostics]\r\nSendAnonymousErrorReports = ";
+			result += a_cfg.sendAnonymousErrorReports ? "true" : "false";
+			result += "\r\nErrorReportEndpoint = ";
+			if (!a_cfg.errorReportEndpoint.empty() && a_cfg.errorReportEndpoint.find_first_of("\r\n") == std::string::npos) {
+				result += a_cfg.errorReportEndpoint;
+			}
 			result += "\r\n";
 			return result;
 		}
@@ -372,7 +382,7 @@ namespace hub
 					section = ToLower(Trim(std::string_view(trimmed).substr(1, trimmed.size() - 2)));
 					continue;
 				}
-				if (!section.empty() && section != "theme" && section != "general") {
+				if (!section.empty() && section != "theme" && section != "general" && section != "diagnostics") {
 					continue;
 				}
 				const std::size_t eq = trimmed.find('=');
@@ -394,6 +404,18 @@ namespace hub
 						parsed.language = ToLower(val);
 					} else if (key == "preferencessaved") {
 						saved = ParseBool(val, false);
+					} else if (key == "enableracemenuhook") {
+						parsed.enableRaceMenuHook = ParseBool(val, parsed.enableRaceMenuHook);
+					}
+					continue;
+				}
+				if (section == "diagnostics") {
+					if (key == "sendanonymouserrorreports") {
+						parsed.sendAnonymousErrorReports = ParseBool(val, false);
+					} else if (key == "errorreportendpoint") {
+						if (val.empty() || val.starts_with("https://") || val.starts_with("HTTPS://")) {
+							parsed.errorReportEndpoint = val;
+						}
 					}
 					continue;
 				}

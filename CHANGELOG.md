@@ -1,5 +1,12 @@
 # Aetherium Hub
 
+## [3.10.0] - 2026-12-31
+
+- Added a permanent **`EnableRaceMenuHook`** on/off toggle in `AetheriumHub.ini` (`[General]`) and the `F1 → Theme & Hook` settings panel, allowing players to completely disable the automatic `showracemenu` Next-Gen Character Editor hook at any time (community request from Nexus).
+- Added a privacy-first **opt-in anonymized error reporter** (`src/ErrorReporter.h`, `src/ErrorReporter.cpp`, **OFF by default**): strips all usernames and personal file paths (`<USER>`, `<PATH>`), always writes an inspectable `last_error_report.json`, provides a pre-filled GitHub Issue URL builder, and optionally sends JSON to a configured HTTPS endpoint via dynamically loaded `winhttp.dll` (zero static network imports — `KERNEL32.dll` only).
+- Added 6 new DE/EN localization keys (`412 / 412` parity) and unit tests for `EnableRaceMenuHook`, HTTPS endpoint validation, PII stripping, and local-only report export.
+- Bumped plugin version to `v3.10.0` (`0x030A0000`).
+
 ## [3.9.0] - 2026-12-30
 
 - Added a pure-C++ Address Library Format 2 (`1.6.x`) and Format 5 (`1.7.104.0+`) detector (`src/RaceMenuHook.h`, `src/RaceMenuHook.cpp`) that queries `RE::UI::IsMenuOpen("RaceSex Menu")` with zero external DLL dependencies (`KERNEL32.dll` only).

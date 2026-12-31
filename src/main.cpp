@@ -11,6 +11,7 @@
 #include "Localization.h"
 #include "TimeMachine.h"
 #include "RaceMenuHook.h"
+#include "ErrorReporter.h"
 #include "SKSEAbi.h"
 #include "SMFBridge.h"
 #include "UnifiedUI.h"
@@ -28,6 +29,7 @@ namespace
 	std::mutex g_logMutex;
 	std::filesystem::path g_logPath;
 	uint32_t g_runtimeVersion = 0;
+	uint32_t g_skseVersion = 0;
 
 	std::wstring GetEnvVarW(const wchar_t* a_name)
 	{
@@ -192,6 +194,22 @@ namespace
 	}
 	catch (...) {
 		LogLine("ERROR", "SKSE message processing failed.");
+		const auto& cfg = hub::GetThemeConfig();
+		hub::ErrorReportPayload payload{};
+		payload.pluginVersion = "3.10.0";
+		payload.runtimeVersion = g_runtimeVersion;
+		payload.skseVersion = g_skseVersion;
+		payload.raceMenuHookActive = hub::IsRaceMenuHookReady();
+		payload.category = "skse_message_exception";
+		payload.message = "Unhandled exception inside OnSKSEMessage";
+		std::string reportStatus;
+		hub::ExportAnonymousErrorReport(
+			GetGameDirectory() / L"Data" / L"SKSE" / L"Plugins" / L"AetheriumHub",
+			payload,
+			cfg.sendAnonymousErrorReports,
+			cfg.errorReportEndpoint,
+			reportStatus);
+		LogLine("INFO", "[ErrorReporter] %s", reportStatus.c_str());
 	}
 
 	consteval skse::SKSEPluginVersionData MakeVersionData() noexcept
@@ -231,7 +249,7 @@ extern "C" __declspec(dllexport) bool SKSEPlugin_Load(const skse::SKSELoadInterf
 
 		LogLine(
 			"INFO",
-			"AetheriumHub v3.9.0 loading (SKSE=0x%08X, runtime=0x%08X, isEditor=%u).",
+			"AetheriumHub v3.10.0 loading (SKSE=0x%08X, runtime=0x%08X, isEditor=%u).",
 			a_skse->skseVersion,
 			a_skse->runtimeVersion,
 			a_skse->isEditor);
@@ -241,6 +259,7 @@ extern "C" __declspec(dllexport) bool SKSEPlugin_Load(const skse::SKSELoadInterf
 		return false;
 	}
 	g_runtimeVersion = a_skse->runtimeVersion;
+	g_skseVersion = a_skse->skseVersion;
 
 	const std::filesystem::path gameDir = GetGameDirectory();
 	const std::filesystem::path dataDir = gameDir / L"Data";
@@ -273,7 +292,7 @@ extern "C" __declspec(dllexport) bool SKSEPlugin_Load(const skse::SKSELoadInterf
 		return false;
 	}
 
-	LogLine("INFO", "AetheriumHub v3.9.0 initialized; awaiting kPostLoad and kDataLoaded.");
+	LogLine("INFO", "AetheriumHub v3.10.0 initialized; awaiting kPostLoad and kDataLoaded.");
 	return true;
 }
 catch (...) {
